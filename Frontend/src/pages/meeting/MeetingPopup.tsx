@@ -9,12 +9,14 @@ import type { ReactNode } from "react";
 export function MeetingPopup({
   title,
   onClose,
+  onBack,
   width = 825,
   dauCoDinh,
   children,
 }: {
   title: string;
   onClose: () => void;
+  onBack?: () => void;
   // Be rong theo thiet ke, TRUOC khi nhan --s. 825 cho Cai dat, 893 cho
   // Quan ly thanh vien (no co them cot nut ben phai moi hang).
   width?: number;
@@ -28,8 +30,15 @@ export function MeetingPopup({
 }) {
   return (
     <aside className="mpop" style={{ width: `min(calc(${width}px * var(--s)), 96vw)` }}>
-      <header className="mpop-head">
+      <header className={`mpop-head${onBack ? " mpop-head-back" : ""}`}>
         <span className="mpop-title">{title}</span>
+        {onBack && (
+          <button type="button" className="mpop-close mpop-back" onClick={onBack} aria-label="Quay lại" title="Quay lại">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m14 5-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
         <button type="button" className="mpop-close" onClick={onClose} aria-label="Đóng" title="Đóng">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />

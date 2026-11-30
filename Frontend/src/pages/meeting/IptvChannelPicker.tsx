@@ -176,6 +176,7 @@ export function IptvChannelPicker({
   onPhatLai,
   onDoiTuyChon,
   onClose,
+  onBack,
 }: {
   meetingId: number;
   // Ten kenh dang chieu cho ca phong, null = chua phat gi.
@@ -190,6 +191,7 @@ export function IptvChannelPicker({
   onPhatLai: () => void;
   onDoiTuyChon: (t: TuyChonPhat) => void;
   onClose: () => void;
+  onBack?: () => void;
 }) {
   // Admin tao duoc "Admin Playlist" (playlist dung chung) ngay trong phong
   // hop, khong phai thoat ra man Mini App. Claim `role` chi co khi
@@ -235,6 +237,27 @@ export function IptvChannelPicker({
 
   const [moThemPlaylist, setMoThemPlaylist] = useState(false);
   const [nhomThemKenh, setNhomThemKenh] = useState<number | null>(null);
+  const playlistRequestRef = useRef(0);
+
+  function quayLai() {
+    setLoi(null);
+    if (buoc === "tuychinh") {
+      // Ignore a stream request that completes after leaving this channel.
+      kenhDangNapRef.current = null;
+      setDangNapKenh(false);
+      setLoiNapKenh(null);
+      setKenhChon(null);
+      setBuoc("kenh");
+    } else if (buoc === "kenh") {
+      playlistRequestRef.current += 1;
+      setTim("");
+      setNhomThemKenh(null);
+      setBuoc("playlist");
+    } else if (buoc === "playlist") {
+      if (dangPhat) setBuoc("dangphat");
+      else onBack?.();
+    }
+  }
 
   const napLists = useRef(() => {
     setDangNap(true);
@@ -250,13 +273,17 @@ export function IptvChannelPicker({
   }, [napLists]);
 
   async function moPlaylist(l: IptvChannelList) {
+    const request = ++playlistRequestRef.current;
     setListDangMo(l);
+    setGroups([]);
     setBuoc("kenh");
     setLoi(null);
     try {
       const res = await iptvApi.listGroups(l.id);
+      if (request !== playlistRequestRef.current) return;
       setGroups(res.data);
     } catch (err) {
+      if (request !== playlistRequestRef.current) return;
       setLoi(extractApiError(err, "Không tải được danh sách kênh"));
     }
   }
@@ -569,6 +596,7 @@ export function IptvChannelPicker({
       <MeetingPopup
         title="Bắt đầu khởi tạo ứng dụng"
         onClose={onClose}
+        onBack={buoc !== "dangphat" && (buoc !== "playlist" || dangPhat || onBack) ? quayLai : undefined}
         width={826}
         dauCoDinh={
           <>
@@ -629,9 +657,7 @@ export function IptvChannelPicker({
         {/* ---------------------------------------------------- 140:321 --- */}
         {buoc === "kenh" && (
           <>
-            {/* Tieu de va o tim kiem da len phan KHONG CUON o tren - xem
-                dauCoDinh. Khong co nut quay lai: da co nut Dong o dau popup,
-                va frame 149:1253 cung khong ve nut nao ca. */}
+            {/* Tieu de va o tim kiem nam trong dauCoDinh, ben ngoai vung cuon. */}
             {nhomHienThi.length === 0 && <p className="mpop-ghi-chu">Không có kênh nào.</p>}
 
             {nhomHienThi.map((g) => (

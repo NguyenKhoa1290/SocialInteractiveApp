@@ -1656,6 +1656,22 @@
   background: rgba(0, 0, 0, 0.06);
 }
 
+.mpop-head-back .mpop-title {
+  position: static;
+  transform: none;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  padding-left: calc(12px * var(--s));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.mpop-head-back > .mpop-close { flex-shrink: 0; margin-left: 0; }
+.mpop-head-back > .mpop-back { margin-right: 4px; }
+
 .mpop-than {
   flex: 1;
   min-height: 0;

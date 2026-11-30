@@ -1720,6 +1720,7 @@ export function MeetingRoomPage() {
             setTuyChonPhat((t) => ({ ...t, khoaClearKey: t.khoaClearKey.endsWith(" ") ? t.khoaClearKey.trimEnd() : t.khoaClearKey + " " }))
           }
           onClose={() => setShowIptvPicker(false)}
+          onBack={() => { setShowIptvPicker(false); setShowApps(true); }}
         />
       )}
 
