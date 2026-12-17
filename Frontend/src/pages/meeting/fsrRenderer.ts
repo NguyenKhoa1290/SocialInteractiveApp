@@ -1,12 +1,20 @@
 import { easuShader, rcasShader, vertexShader } from "./fsrShaders";
 
-export type UpscaleResolution = 720 | 1080 | 1440 | 2160;
-export type UpscaleState = { active: boolean; message: string };
+// Nonstandard source sizes also need an exact 2x target (e.g. 480p -> 960p).
+export type UpscaleResolution = number;
+export type UpscaleState = { active: boolean; message: string; sourceWidth?: number; sourceHeight?: number };
 
 // FSR 1's intended range is at most 2x per axis; preserve the source aspect.
 export function fsrOutputSize(width: number, height: number, target: number, limit = 4096) {
   const scale = Math.min(target / height, 2, limit / width, limit / height);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+export function fsrTargetChoices(width: number, height: number) {
+  if (width <= 0 || height <= 0) return [];
+  const maxHeight = Math.max(height, fsrOutputSize(width, height, 2160).height);
+  return [...new Set([height, ...[240, 360, 480, 540, 720, 1080, 1440, 2160]
+    .filter((h) => h > height && h < maxHeight), maxHeight])];
 }
 
 export function createFsrRenderer(canvas: HTMLCanvasElement) {

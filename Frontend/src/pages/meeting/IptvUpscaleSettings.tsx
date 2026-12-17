@@ -1,6 +1,6 @@
 import { CongTac } from "./MeetingPopup";
 import type { TuyChonPhat } from "./IptvPlayer";
-import type { UpscaleResolution, UpscaleState } from "./fsrRenderer";
+import { fsrTargetChoices, type UpscaleState } from "./fsrRenderer";
 
 export function IptvUpscaleSettings({ options, onChange, audioOnly, state }: {
   options: TuyChonPhat;
@@ -8,17 +8,27 @@ export function IptvUpscaleSettings({ options, onChange, audioOnly, state }: {
   audioOnly: boolean;
   state?: UpscaleState;
 }) {
+  const width = state?.sourceWidth ?? 0, height = state?.sourceHeight ?? 0;
+  const targets = fsrTargetChoices(width, height);
+  const maxTarget = targets.at(-1) ?? 0;
+  const selected = targets.length ? Math.min(maxTarget, Math.max(height, options.doPhanGiaiDich)) : "";
+  // Keep a previously chosen custom height valid when an adaptive stream changes size.
+  if (typeof selected === "number" && !targets.includes(selected)) { targets.push(selected); targets.sort((a, b) => a - b); }
   return <div className="mpop-muc">
     <div className="mpop-hang-tac">
       <b>Nâng độ phân giải FSR 1</b>
       <CongTac bat={options.nangDoPhanGiai} doi={(v) => onChange({ ...options, nangDoPhanGiai: v })}
         nhan="Nâng độ phân giải FSR 1" khoa={audioOnly} />
     </div>
+    {!audioOnly && <p className="mpop-ghi-chu">{width && height
+      ? `Video hiện tại: ${width} × ${height}.`
+      : "Đang nhận diện độ phân giải video…"}</p>}
     <label className="mpop-nhan-nho" htmlFor="iptv-upscale-target">Độ phân giải đích</label>
     <div className="mpop-chon">
-      <select id="iptv-upscale-target" value={options.doPhanGiaiDich} disabled={audioOnly || !options.nangDoPhanGiai}
-        onChange={(e) => onChange({ ...options, doPhanGiaiDich: Number(e.target.value) as UpscaleResolution })}>
-        {[720, 1080, 1440, 2160].map((v) => <option key={v} value={v}>{v}p{v === 2160 ? " (4K)" : ""}</option>)}
+      <select id="iptv-upscale-target" value={selected} disabled={audioOnly || !options.nangDoPhanGiai || targets.length < 2}
+        onChange={(e) => onChange({ ...options, doPhanGiaiDich: Number(e.target.value) })}>
+        {!targets.length && <option value="">Chờ độ phân giải nguồn</option>}
+        {targets.map((v) => <option key={v} value={v}>{v}p{v === 2160 ? " (4K)" : ""}{v === height ? " (video gốc)" : v === maxTarget ? " (tối đa)" : ""}</option>)}
       </select>
     </div>
     <p className="mpop-ghi-chu">Chỉ xử lý trên máy bạn; có thể tăng tải GPU. Giữ tỷ lệ video, tối đa 2× mỗi chiều.</p>

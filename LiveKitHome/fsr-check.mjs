@@ -35,7 +35,7 @@ try {
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   await page.goto(base + '/__fsr-check');
   const gpu = await page.evaluate(async () => {
-    const { createFsrRenderer, fsrOutputSize } = await import('/src/pages/meeting/fsrRenderer.ts');
+    const { createFsrRenderer, fsrOutputSize, fsrTargetChoices } = await import('/src/pages/meeting/fsrRenderer.ts');
     const source = document.createElement('canvas'); source.width = 32; source.height = 18;
     const ctx = source.getContext('2d');
     const output = document.createElement('canvas'); const renderer = createFsrRenderer(output);
@@ -52,12 +52,14 @@ try {
     const top = pixel(32, 33), bottom = pixel(32, 2);
     const native = renderer.draw(source, 32, 18, 10);
     renderer.dispose();
-    return { constants, top, bottom, size, native, wide: fsrOutputSize(3840, 1600, 2160), portrait: fsrOutputSize(360, 640, 1080) };
+    return { constants, top, bottom, size, native, wide: fsrOutputSize(3840, 1600, 2160), portrait: fsrOutputSize(360, 640, 1080),
+      targets: [[0, 0], [640, 480], [1280, 720], [1920, 1080], [3840, 2160]].map(([w, h]) => fsrTargetChoices(w, h)) };
   });
   for (const { value, pixel } of gpu.constants) assert(pixel.slice(0, 3).every(v => Math.abs(v - value) <= 2), `Constant ${value} changed`);
   assert(gpu.top[0] > 245 && gpu.top[2] < 5 && gpu.bottom[2] > 245 && gpu.bottom[0] < 5, 'Video orientation/color changed');
   assert.deepEqual(gpu.size, { width: 64, height: 36 }); assert.equal(gpu.native, null);
   assert.equal(gpu.wide.width, 4096); assert.equal(gpu.portrait.height, 1080);
+  assert.deepEqual(gpu.targets, [[], [480, 540, 720, 960], [720, 1080, 1440], [1080, 1440, 2160], [2160]]);
   console.log('PASS WebGL2 EASU + RCAS compile, flat colors, orientation, sizing and native bypass');
 
   // Actual decoded video frames (generated locally, without any source account).
@@ -67,6 +69,10 @@ try {
     video.loop = true; await video.play();
   }, [...clip]);
   const toggle = page.getByRole('switch', { name: 'Nâng độ phân giải FSR 1' });
+  const target = page.getByLabel('Độ phân giải đích');
+  await page.getByText('Video hiện tại: 320 × 180.', { exact: true }).waitFor();
+  assert.deepEqual(await target.locator('option').evaluateAll(nodes => nodes.map(n => n.value)), ['180', '240', '360']);
+  assert.equal(await target.inputValue(), '360');
   const original = await page.locator('#source').getAttribute('src');
   await toggle.click();
   await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));
@@ -74,8 +80,10 @@ try {
   await page.getByRole('button', { name: 'Tạm dừng', exact: true }).click();
   assert(await page.locator('#source').evaluate(v => v.paused));
   await page.getByRole('button', { name: 'Phát', exact: true }).click();
-  await page.getByLabel('Độ phân giải đích').selectOption('2160');
-  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active') && !document.querySelector('canvas').hidden);
+  await target.selectOption('240');
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active') && !document.querySelector('canvas').hidden && document.querySelector('canvas').height === 240);
+  await target.selectOption('360');
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active') && !document.querySelector('canvas').hidden && document.querySelector('canvas').height === 360);
   assert.equal(await page.locator('#source').getAttribute('src'), original);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -85,6 +93,22 @@ try {
   await toggle.click();
   await page.waitForFunction(() => !document.querySelector('.iptv-fsr-active') && document.getElementById('source').controls);
   assert(!await page.locator('#source').evaluate(v => v.paused));
+  // Simulate an adaptive-resolution resize event without replacing/reloading the stream.
+  await page.locator('#source').evaluate(v => {
+    Object.defineProperty(v, 'videoWidth', { configurable: true, value: 640 });
+    Object.defineProperty(v, 'videoHeight', { configurable: true, value: 480 });
+    v.dispatchEvent(new Event('resize'));
+  });
+  await page.getByText('Video hiện tại: 640 × 480.', { exact: true }).waitFor();
+  assert.deepEqual(await target.locator('option').evaluateAll(nodes => nodes.map(n => n.value)), ['480', '540', '720', '960']);
+  assert.equal(await target.inputValue(), '480');
+  await page.locator('#source').evaluate(v => {
+    delete v.videoWidth; delete v.videoHeight; v.dispatchEvent(new Event('resize'));
+  });
+  await page.getByText('Video hiện tại: 320 × 180.', { exact: true }).waitFor();
+  assert.equal(await target.inputValue(), '360');
+  assert.equal(await page.locator('#source').getAttribute('src'), original);
+  console.log('PASS source resolution detected while off, dynamic 2x target limits and adaptive resize without reload');
   console.log('PASS real decoded video, pause/play, target change without reload, disable restores native controls');
 
   await toggle.click();

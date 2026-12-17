@@ -22,12 +22,16 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
     const video = videoRef.current, canvas = canvasRef.current;
     if (!video || !canvas) return;
     let stopped = false, failed = false, frameId: number | undefined, raf = 0, lastTime = -1;
-    let lastMessage: string | undefined;
+    let lastReport: UpscaleState | undefined;
     let renderer: ReturnType<typeof createFsrRenderer> | undefined;
     function report(isActive: boolean, message: string) {
       if (stopped) return;
       setRenderedKey(isActive ? `${enabled}|${target}|${sourceKey}` : null);
-      if (lastMessage !== message) { lastMessage = message; notify.current?.({ active: isActive, message }); }
+      const next = { active: isActive, message, sourceWidth: video!.videoWidth, sourceHeight: video!.videoHeight };
+      if (!lastReport || next.active !== lastReport.active || next.message !== lastReport.message
+        || next.sourceWidth !== lastReport.sourceWidth || next.sourceHeight !== lastReport.sourceHeight) {
+        lastReport = next; notify.current?.(next);
+      }
     }
     function cancelFrame() {
       if (frameId !== undefined) video!.cancelVideoFrameCallback?.(frameId);
@@ -38,7 +42,14 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
       report(false, "Không thể xử lý khung hình trên nguồn hoặc thiết bị này. Đang phát video gốc.");
     }
     function draw() {
-      if (stopped || failed || document.hidden || video!.readyState < 2 || !video!.videoWidth || !video!.videoHeight) return;
+      if (stopped) return;
+      if (!enabled) { report(false, ""); return; }
+      if (!video!.videoWidth || !video!.videoHeight) {
+        report(false, "Đang chờ khung hình để nâng độ phân giải…"); return;
+      }
+      if (failed) { report(false, lastReport?.message ?? ""); return; }
+      if (video!.readyState < 2) { report(false, "Đang chờ khung hình để nâng độ phân giải…"); return; }
+      if (document.hidden) return;
       if (video!.videoHeight >= target) {
         report(false, "Độ phân giải nguồn đã đạt mức đích. Đang phát video gốc."); return;
       }
@@ -51,7 +62,7 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
     }
     function schedule() {
       cancelFrame();
-      if (stopped || failed) return;
+      if (stopped || failed || !enabled) return;
       if (typeof video!.requestVideoFrameCallback === "function") {
         frameId = video!.requestVideoFrameCallback(() => { draw(); schedule(); });
       } else {
@@ -63,15 +74,16 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
     }
     function update() { draw(); schedule(); }
     function lost(e: Event) { e.preventDefault(); fail(); }
-    if (!enabled) { report(false, ""); return; }
-    report(false, "Đang chờ khung hình để nâng độ phân giải…");
+    report(false, enabled ? "Đang chờ khung hình để nâng độ phân giải…" : "");
     canvas.addEventListener("webglcontextlost", lost);
+    video.addEventListener("loadedmetadata", update); video.addEventListener("emptied", update);
     video.addEventListener("loadeddata", update); video.addEventListener("seeked", update);
     video.addEventListener("resize", update); document.addEventListener("visibilitychange", update);
     update();
     return () => {
       stopped = true; cancelFrame();
       canvas.removeEventListener("webglcontextlost", lost);
+      video.removeEventListener("loadedmetadata", update); video.removeEventListener("emptied", update);
       video.removeEventListener("loadeddata", update); video.removeEventListener("seeked", update);
       video.removeEventListener("resize", update); document.removeEventListener("visibilitychange", update);
       renderer?.dispose();
