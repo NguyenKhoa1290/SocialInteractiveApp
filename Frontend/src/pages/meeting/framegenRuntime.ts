@@ -1,5 +1,6 @@
 // Callimeet host for the separately licensed FlyHigh engine / FlyHighFG2s.
 // The engine handles neural inference and pacing; playback/audio stay on <video>.
+import { loadFramegenAsset } from "./framegenAssets";
 export type FrameGenerationState = { active: boolean; message: string };
 export function hasFramegenGpu() { return Boolean((navigator as Navigator & { gpu?: unknown }).gpu); }
 type Request = { id: number; t: number; due_ms: number };
@@ -8,9 +9,9 @@ type Tick = { present?: { frame: Frame; mid: boolean }; generate: Request[] };
 const base = `${import.meta.env.BASE_URL}framegen/`;
 let modules: Promise<{ fh: Awaited<ReturnType<typeof importVendor>>; adapters: Awaited<ReturnType<typeof importVendor>> }> | undefined;
 function importVendor(path: string) { return import(/* @vite-ignore */ `${base}${path}`); }
-function loadModules() {
+function loadModules(wasm: ArrayBuffer) {
   modules ??= Promise.all([importVendor("flyhigh_web.js"), importVendor("adapters.js")])
-    .then(async ([fh, adapters]) => { await fh.default(); return { fh, adapters }; })
+    .then(async ([fh, adapters]) => { await fh.default({ module_or_path: wasm }); return { fh, adapters }; })
     .catch((err) => { modules = undefined; throw err; });
   return modules;
 }
@@ -19,14 +20,11 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
   signal: AbortSignal, onState: (state: FrameGenerationState) => void) {
   if (!hasFramegenGpu() || typeof video.requestVideoFrameCallback !== "function") throw new Error("WebGPU unavailable");
   const check = () => { if (signal.aborted) throw new DOMException("Aborted", "AbortError"); };
-  const read = async (name: string) => {
-    const response = await fetch(`${base}${name}`, { signal });
-    if (!response.ok) throw new Error("Framegen model unavailable");
-    return response;
-  };
+  const text = new TextDecoder();
   const [{ fh, adapters }, weights, manifest, graph] = await Promise.all([
-    loadModules(), read("flyhighfg2s.bin").then((r) => r.arrayBuffer()),
-    read("flyhighfg2s.json").then((r) => r.text()), read("graph2s.json").then((r) => r.text()),
+    loadFramegenAsset("flyhigh_web_bg.wasm", signal).then(loadModules), loadFramegenAsset("flyhighfg2s.bin", signal),
+    loadFramegenAsset("flyhighfg2s.json", signal).then((bytes) => text.decode(bytes)),
+    loadFramegenAsset("graph2s.json", signal).then((bytes) => text.decode(bytes)),
   ]);
   check();
   const engine = await fh.FhEngine.create({});

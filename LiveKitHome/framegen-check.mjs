@@ -12,9 +12,13 @@ import { chromium } from 'playwright';
 import { createServer } from '../Frontend/node_modules/vite/dist/node/index.js';
 
 const assets = new URL('../Frontend/public/framegen/', import.meta.url);
+const testAssets = new URL('../Frontend/checks/framegen-assets/', import.meta.url);
 const upstream = JSON.parse(await readFile(new URL('upstream.json', assets)));
+const remoteBase=`https://raw.githubusercontent.com/MONZikWasTaken/Framegen/${upstream.commit}/extension/engine/`;
+const externalNames=['flyhigh_web_bg.wasm','flyhighfg2s.bin','flyhighfg2s.json','graph2s.json'];
+const external=new Map(await Promise.all(externalNames.map(async name=>[name,await readFile(new URL(name,testAssets))])));
 for (const [name, hash] of Object.entries(upstream.files)) {
-  assert.equal(createHash('sha256').update(await readFile(new URL(name, assets))).digest('hex'), hash, `Changed vendor file: ${name}`);
+  assert.equal(createHash('sha256').update(external.get(name)||await readFile(new URL(name, assets))).digest('hex'), hash, `Changed vendor file: ${name}`);
 }
 console.log('PASS pinned FlyHigh runtime and actual FlyHighFG2s model integrity');
 const clipPath = join(tmpdir(), `callimeet-framegen-${process.pid}.webm`);
@@ -34,6 +38,13 @@ try {
   browser = await chromium.launch({headless:true,args:['--enable-unsafe-webgpu'],executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)});
   const base=`http://127.0.0.1:${server.httpServer.address().port}`;
   async function start(page) {
+    // Keep CI independent of upstream uptime while exercising the real external
+    // URL, CORS, SHA-256 verification and browser Cache Storage paths.
+    if(process.env.FRAMEGEN_LIVE_UPSTREAM!=='1') await page.context().route(remoteBase+'*',async route=>{
+      const name=new URL(route.request().url()).pathname.split('/').pop();
+      assert(external.has(name),`Unexpected external asset: ${name}`);
+      await route.fulfill({status:200,contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'},body:external.get(name)});
+    });
     await page.goto(base+'/__framegen-check');
     await page.locator('#source').evaluate(async(v,bytes)=>{
       v.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'video/webm'}));v.loop=true;await v.play();
@@ -45,7 +56,10 @@ try {
   }
   const page=await browser.newPage({viewport:{width:1280,height:800}});
   const modelRequests=[];
-  page.on('request',r=>{if(r.url().includes('/framegen/')) modelRequests.push(r.url());});
+  page.on('request',r=>{
+    if(r.url().startsWith(remoteBase)) modelRequests.push(r.url());
+    assert(!new RegExp('/framegen/(flyhigh_web_bg\\.wasm|flyhighfg2s\\.(bin|json)|graph2s\\.json)$').test(r.url()),'Large assets must not be fetched from Callimeet');
+  });
   await start(page);await native(page);assert.equal(modelRequests.length,0);
   const original=await page.locator('#source').getAttribute('src');
   await page.locator('#source').evaluate(v=>Object.defineProperty(v,'mediaKeys',{configurable:true,value:{}}));
@@ -95,6 +109,7 @@ try {
     console.log('GPU presentation:',await page.getByRole('status').textContent());
     await page.waitForTimeout(2200);
     console.log(`Steady presentation (${size}):`,await page.getByRole('status').textContent());
+    assert.deepEqual([...new Set(modelRequests.map(url=>url.slice(remoteBase.length)))].sort(),externalNames.toSorted(),'Model and WASM must come directly from pinned upstream');
     assert.equal(await page.locator('#source').getAttribute('src'),original);
     const controls=page.locator('.iptv-framegen-controls');
     const frame=page.locator('.iptv-player-frame');
@@ -130,11 +145,28 @@ try {
     await page.getByRole('switch').click();await native(page);
     console.log('PASS actual neural frame generation on decoded video, pause/resume, off and original source retained');
 
+    const downloads=modelRequests.length;
+    await page.getByRole('switch').click();
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.getByRole('switch').click();await native(page);
+    assert.equal(modelRequests.length,downloads,'Re-enabling must reuse verified in-memory assets');
+    await start(page);await page.getByRole('switch').click();
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.getByRole('switch').click();await native(page);
+    assert.equal(modelRequests.length,downloads,'Reloading must reuse persistent browser asset cache');
+    console.log('PASS direct upstream download, in-memory reuse and persistent cache after page reload');
+
     const badModel=await browser.newPage();
-    await badModel.route('**/framegen/flyhighfg2s.bin',r=>r.fulfill({status:404,body:'missing'}));
+    await badModel.route(remoteBase+'flyhighfg2s.bin',r=>r.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:'missing'}));
     await start(badModel);await badModel.getByRole('switch').click();
     await badModel.getByRole('status').filter({hasText:'Không khởi tạo được'}).waitFor();await native(badModel);
     console.log('PASS missing model preserves native playback');
+
+    const corrupt=await browser.newPage();
+    await corrupt.route(remoteBase+'flyhighfg2s.bin',r=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},body:'wrong model bytes'}));
+    await start(corrupt);await corrupt.getByRole('switch').click();
+    await corrupt.getByRole('status').filter({hasText:'Không khởi tạo được'}).waitFor();await native(corrupt);
+    console.log('PASS invalid upstream SHA-256 is rejected without interrupting native playback');
 
     const blocked=await browser.newPage();
     await start(blocked);
@@ -144,12 +176,12 @@ try {
     console.log('PASS cross-origin frame access blocked: original playback remains visible');
 
     const loading=await browser.newPage();let held;
-    await loading.route('**/framegen/graph2s.json',r=>{held=r;});
+    await loading.route(remoteBase+'graph2s.json',r=>{held=r;});
     await start(loading);
-    const requested=loading.waitForRequest('**/framegen/graph2s.json');
+    const requested=loading.waitForRequest(remoteBase+'graph2s.json');
     await loading.getByRole('switch').click();await requested;
     await loading.getByRole('switch').click();
-    await held.fulfill({status:200,contentType:'application/json',body:await readFile(new URL('graph2s.json',assets))});
+    await held.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:external.get('graph2s.json')});
     await native(loading);
     console.log('PASS disable during model loading cancels the pending pipeline');
   } else {

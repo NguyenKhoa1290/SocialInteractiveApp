@@ -1,0 +1,50 @@
+// Immutable upstream assets: keep the model and WASM matched to the local JS
+// bindings. They are downloaded by the viewer, never relayed through Callimeet.
+export const FRAMEGEN_UPSTREAM = "https://raw.githubusercontent.com/MONZikWasTaken/Framegen/b7db240f4f676b2f01f477bcc8774e084eb34d80/extension/engine/";
+const hashes = {
+  "flyhigh_web_bg.wasm": "b0b25e99c22f7ba28b8e75cd3b1af4a0e6e4996dd66febdc32ccbe21db801c27",
+  "flyhighfg2s.bin": "a1dce13a0baefa372647a6516cf0af334788127f6053d99908687129051de549",
+  "flyhighfg2s.json": "9b7aafeb98756dea015d0d9da8e39a0ec48577325994f05347bf10d6ab560ef0",
+  "graph2s.json": "3e6e878b427d76c5632d9cf22013254c1091721ca2d3f484780514b900f80ff6",
+};
+type Asset = keyof typeof hashes;
+const memory = new Map<Asset, ArrayBuffer>();
+const CACHE_NAME = "callimeet-framegen-assets-v1";
+const checkAbort = (signal: AbortSignal) => {
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+};
+async function valid(name: Asset, bytes: ArrayBuffer) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") === hashes[name];
+}
+
+export async function loadFramegenAsset(name: Asset, signal: AbortSignal): Promise<ArrayBuffer> {
+  checkAbort(signal);
+  const existing = memory.get(name);
+  if (existing) return existing;
+  const url = `${FRAMEGEN_UPSTREAM}${name}`;
+  // Storage can be disabled or full. Downloading must still work in that case.
+  let cache: Cache | undefined;
+  try { cache = await caches.open(CACHE_NAME); } catch { /* HTTP cache remains available. */ }
+  checkAbort(signal);
+  try {
+    const cached = await cache?.match(url);
+    if (cached) {
+      const bytes = await cached.arrayBuffer();
+      if (await valid(name, bytes)) {
+        checkAbort(signal); memory.set(name, bytes); return bytes;
+      }
+      await cache?.delete(url);
+    }
+  } catch { checkAbort(signal); }
+  checkAbort(signal);
+  const response = await fetch(url, { signal, mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "force-cache" });
+  if (!response.ok) throw new Error("Framegen upstream asset unavailable");
+  const bytes = await response.arrayBuffer();
+  if (!await valid(name, bytes)) throw new Error("Framegen asset integrity mismatch");
+  checkAbort(signal);
+  memory.set(name, bytes);
+  try { await cache?.put(url, new Response(bytes, { headers: { "Content-Type": "application/octet-stream" } })); }
+  catch { /* The verified in-memory copy still works without disk caching. */ }
+  return bytes;
+}

@@ -1,2 +1,3 @@
 # Preserve vendored framegen runtime/model bytes.
 Frontend/public/framegen/* -text whitespace=-blank-at-eol
+Frontend/checks/framegen-assets/* -text whitespace=-blank-at-eol

@@ -7,9 +7,13 @@ Model: FlyHighFG2s, by getflyhigh / Monzik Allen.
 Weights: CC BY-NC 4.0 for noncommercial use; see WEIGHTS_LICENSE.md.
 Commercial distribution or monetised use needs a separate weights license.
 
-Runtime, adapters and model files are unmodified copies of the engine payload
-in https://github.com/MONZikWasTaken/Framegen at the commit recorded in
-upstream.json. File SHA-256 values are recorded there as well.
+The JS bindings and adapters are unmodified copies of the engine payload in
+https://github.com/MONZikWasTaken/Framegen at the commit in upstream.json.
+The WASM and model are fetched directly from that pinned upstream commit,
+verified with SHA-256, and cached on the viewer's device. They are not served
+by Callimeet. All upstream file hashes remain recorded in upstream.json.
+Offline test copies live under Frontend/checks/framegen-assets, outside the
+production public assets.
 
 The Callimeet host uses the engine's Stream/Pacer, a fixed 2x request capped
 by display/GPU capacity, and a processing pool at the source resolution. Audio and
