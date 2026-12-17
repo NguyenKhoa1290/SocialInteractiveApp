@@ -110,7 +110,17 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
           const seconds = (now - since) / 1000;
           const decoded = video.getVideoPlaybackQuality().totalVideoFrames;
           const sourceFrames = Math.max(0, decoded - sourceCount);
-          if (mids > 0) note(true, `Framegen: ${Math.round(sourceFrames / seconds)} → ${Math.round(presents / seconds)} FPS · ${Math.round(mids / seconds)} khung nội suy/giây`);
+          if (mids > 0) {
+            const report = pacer.report();
+            const sourceFps = Math.round(sourceFrames / seconds);
+            const desiredFps = Math.round((report.source_hz ?? sourceFps) * options.multiplier);
+            // This is the browser's observed repaint cadence, not a claim about
+            // the panel's advertised maximum refresh rate.
+            const browserHz = report.display.measured ? Math.round(report.display.display_hz) : null;
+            const targetFps = browserHz ? Math.min(desiredFps, browserHz) : desiredFps;
+            const cadence = browserHz ? ` · Nhịp trình duyệt ${browserHz} Hz` : "";
+            note(true, `Framegen ${options.multiplier}×: ${sourceFps} → ${Math.round(presents / seconds)} FPS · Đích ${targetFps} FPS${cadence}`);
+          }
           slowWindows = sourceFrames > 5 && presents < sourceFrames * 0.8 ? slowWindows + 1 : 0;
           if (slowWindows >= 3) { note(false, "GPU không theo kịp framegen. Đang phát video gốc."); dispose(); return; }
           sourceCount = decoded; presents = 0; mids = 0; since = now;

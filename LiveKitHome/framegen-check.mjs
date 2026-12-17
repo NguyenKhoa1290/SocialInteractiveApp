@@ -31,7 +31,7 @@ await new Promise(r=>media.listen(0,'127.0.0.1',r));
 const server = await createServer({ root: fileURLToPath(new URL('../Frontend', import.meta.url)), server: { host:'127.0.0.1',port:0 },
   plugins: [{name:'framegen-check',configureServer(s) {s.middlewares.use(async(req,res,next)=>{
     if(req.url!=='/__framegen-check') return next();
-    res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml(req.url,'<div id="root"></div><script type="module" src="/checks/framegen-fixture.tsx"></script>'));
+    res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml(req.url,'<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/checks/framegen-fixture.tsx"></script>'));
   });}}] });
 let browser;
 try {
@@ -69,11 +69,9 @@ try {
   await page.getByRole('switch').click();
   await page.locator('#source').evaluate(v=>{delete v.mediaKeys;});
   await page.setViewportSize({width:800,height:800});
-  await page.getByRole('switch').click();
-  await page.getByRole('status').filter({hasText:'chỉ dùng trên máy tính'}).waitFor();await native(page);assert.equal(modelRequests.length,0);
-  await page.getByRole('switch').click();
+  await native(page);assert.equal(modelRequests.length,0);
   assert.equal(await page.locator('#source').getAttribute('src'),original);
-  console.log('PASS default off, no eager model load, DRM and narrow-screen fallback without stream reload');
+  console.log('PASS default off, no eager model load, DRM fallback without stream reload');
 
   const unsupported=await browser.newPage();
   await unsupported.addInitScript(()=>Object.defineProperty(navigator,'gpu',{configurable:true,value:undefined}));
@@ -112,30 +110,37 @@ try {
       const c=document.querySelector('canvas');
       return [c.width,c.height];
     }),await page.locator('#source').evaluate(v=>[v.videoWidth,v.videoHeight]),'Framegen must preserve source resolution');
-    await page.getByRole('status').filter({hasText:'Framegen:'}).waitFor();
+    await page.getByRole('status').filter({hasText:/Framegen 2×:.*Đích \d+ FPS.*Nhịp trình duyệt \d+ Hz/}).waitFor();
     console.log('GPU:',await page.evaluate(()=>window.__framegenGpu));
     console.log('GPU presentation:',await page.getByRole('status').textContent());
     assert.equal(await page.evaluate(()=>window.__framegenOptions.fps_limit),null,'No fixed FPS ceiling');
     assert.equal(await page.evaluate(()=>window.__framegenOptions.limit_to_display),true,'Output must respect display refresh');
     const pacing=await page.evaluate(async()=>{
       const fh=await import('/framegen/flyhigh_web.js');
-      return [60,120,144,360].map(hz=>{
-        const pacer=new fh.FhPacer({...window.__framegenOptions,mode:{factor:4},mid_cost_seed_ms:0.1,pair_cost_seed_ms:0.1});
-        let nextSource=0,presents=0;
+      const cases=[60,120,144,360].map(hz=>({hz,sourceFps:100,factor:4}));
+      cases.push({hz:60,sourceFps:25,factor:4},{hz:120,sourceFps:25,factor:4},
+        {hz:120,sourceFps:30,factor:2},{hz:120,sourceFps:30,factor:4});
+      return cases.map(({hz,sourceFps,factor})=>{
+        const pacer=new fh.FhPacer({...window.__framegenOptions,mode:{factor},mid_cost_seed_ms:0.1,pair_cost_seed_ms:0.1});
+        let nextSource=0,presents=0,sourceId=0;
         const generate=(now,requests)=>{for(const r of requests)pacer.generated(now,r.id,0);};
         for(let tick=0;tick<8*hz;tick++) {
           const now=tick*1000/hz;
           if(now+0.001>=nextSource) {
-            generate(now,pacer.sourceFrame(now,{id:Math.round(nextSource/10)%12,ptsMs:nextSource,kind:'motion',motion:1}));
-            nextSource+=10;generate(now,pacer.pairReady(now));
+            generate(now,pacer.sourceFrame(now,{id:sourceId++%12,ptsMs:nextSource,kind:'motion',motion:1}));
+            nextSource+=1000/sourceFps;generate(now,pacer.pairReady(now));
           }
           const result=pacer.tick(now);generate(now,result.generate);
           if(now>=4000&&result.present)presents++;
         }
-        pacer.free();return {hz,fps:presents/4};
+        pacer.free();return {hz,sourceFps,factor,fps:presents/4};
       });
     });
-    for(const {hz,fps} of pacing){assert(fps<=hz,`Must respect ${hz} Hz`);assert(fps>Math.min(60,hz-5),`Unexpected cap at ${hz} Hz: ${fps}`);}
+    for(const {hz,sourceFps,factor,fps} of pacing){
+      const target=Math.min(hz,sourceFps*factor);
+      assert(fps<=target,`Must respect ${hz} Hz and ${factor}x`);
+      assert(fps>target*0.9,`Unexpected cap at ${hz} Hz: ${fps}, target ${target}`);
+    }
     assert(pacing.find(p=>p.hz===360).fps>240,'No residual 240 FPS cap');
     console.log('PASS uncapped Pacer with simulated display clocks:',pacing);
     await page.waitForTimeout(2200);
@@ -194,10 +199,14 @@ try {
     assert(await page.getByRole('button',{name:'Phát',exact:true}).isVisible(),'Paused playback retains the custom controls');
     await page.locator('#source').evaluate(v=>v.play());
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.evaluate(()=>{window.__resizeCanvas=document.querySelector('canvas');});
+    const beforeResizeRequests=modelRequests.length;
     await page.setViewportSize({width:800,height:800});
-    await page.getByRole('status').filter({hasText:'chỉ dùng trên máy tính'}).waitFor();await native(page);
+    assert(await page.locator('canvas').evaluate(c=>!c.hidden&&c===window.__resizeCanvas),'Narrowing the viewport must retain the rendering surface');
+    assert(await page.locator('#source').evaluate(v=>!v.paused&&!v.controls));
     await page.setViewportSize({width:1280,height:800});
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    assert.equal(modelRequests.length,beforeResizeRequests,'Viewport resizing must not restart model downloads');
     const lightDownloads=modelRequests.length;
     for(const factor of [3,4,2]) {
       await page.getByLabel('Hệ số khung hình').selectOption(String(factor));
@@ -214,6 +223,38 @@ try {
     console.log('PASS 2x/3x/4x reach the Pacer, both real models run, factor/model switching keeps the source');
     await page.getByRole('switch').click();await native(page);
     console.log('PASS actual neural frame generation on decoded video, pause/resume, off and original source retained');
+
+    // Browser device emulation exercises mobile UA, touch input and narrow
+    // layout, using the host GPU; it does not measure a physical phone's speed.
+    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
+      userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'});
+    await start(mobile);
+    const mobileSource=await mobile.locator('#source').getAttribute('src');
+    await mobile.getByRole('switch').tap();
+    await mobile.waitForFunction(()=>!document.querySelector('canvas').hidden,{},{timeout:60000});
+    await mobile.getByRole('status').filter({hasText:/Framegen 2×:.*Đích \d+ FPS.*Nhịp trình duyệt \d+ Hz/}).waitFor();
+    assert(await mobile.evaluate(()=>innerWidth<900&&/Android/.test(navigator.userAgent)&&!matchMedia('(hover: hover)').matches));
+    const mobileFrame=mobile.locator('.iptv-player-frame');
+    await mobileFrame.tap({position:{x:120,y:90}});
+    await mobile.getByRole('button',{name:'Tạm dừng',exact:true}).tap();
+    await mobile.waitForFunction(()=>document.getElementById('source').paused&&!document.getElementById('source').controls);
+    await mobile.getByRole('button',{name:'Phát',exact:true}).tap();
+    await mobile.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await mobile.waitForFunction(()=>document.querySelector('.iptv-framegen-controls')?.dataset.visible==='false');
+    await mobileFrame.tap({position:{x:120,y:90}});
+    assert.equal(await mobile.locator('.iptv-framegen-controls').getAttribute('data-visible'),'true','Touch must reveal hidden controls');
+    const mobileSeek=mobile.getByRole('slider',{name:'Tua video'});
+    await mobile.evaluate(()=>{window.__mobileSlider=document.querySelector('[aria-label="Tua video"]');});
+    await mobileSeek.tap();
+    await mobile.waitForFunction(()=>!document.getElementById('source').seeking&&!document.querySelector('canvas').hidden);
+    assert(await mobileSeek.evaluate(s=>s===window.__mobileSlider&&!document.getElementById('source').controls),'Touch seeking keeps the same custom slider');
+    await mobile.waitForFunction(()=>document.querySelector('.iptv-framegen-controls')?.dataset.visible==='false');
+    await mobile.setViewportSize({width:844,height:390});
+    assert(await mobile.locator('canvas').evaluate(c=>!c.hidden));
+    assert.equal(await mobile.locator('#source').getAttribute('src'),mobileSource);
+    await mobile.getByRole('switch').tap();await native(mobile);
+    await mobile.close();
+    console.log('PASS mobile UA/narrow layout, actual GPU inference, touch pause/resume/seek/auto-hide and rotation');
 
     const downloads=modelRequests.length;
     await page.getByRole('switch').click();

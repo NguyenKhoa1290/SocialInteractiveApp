@@ -1,4 +1,4 @@
-Callimeet desktop frame generation
+Callimeet frame generation
 
 Engine: FlyHigh, Copyright 2026 getflyhigh.
 https://github.com/getflyhigh/flyhigh-engine
@@ -18,4 +18,7 @@ production public assets.
 The Callimeet host uses the engine's Stream/Pacer, a selectable 2x/3x/4x request capped
 by display/GPU capacity, and a processing pool at the source resolution. Audio and
 source playback remain on the original video element. The model is loaded
-only after the user enables the desktop option.
+only after the user enables the option. Desktop and mobile are supported when the
+browser exposes a compatible WebGPU device and readable, non-DRM video frames.
+There is no fixed FPS ceiling; browser display ticks cap presentation. Status
+shows the observed browser cadence separately from source/output FPS and target.

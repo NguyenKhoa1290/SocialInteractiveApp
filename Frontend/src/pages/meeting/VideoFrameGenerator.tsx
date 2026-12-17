@@ -28,7 +28,6 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
   useEffect(() => {
     const video = videoRef.current, canvas = canvasRef.current;
     if (!video || !canvas) return;
-    const desktop = window.matchMedia("(min-width: 901px)");
     let stopped = false, attempted = "", sequence = 0;
     let abort: AbortController | undefined;
     let runtime: Awaited<ReturnType<typeof createFramegenRuntime>> | undefined;
@@ -47,9 +46,6 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
     function update() {
       if (stopped) return;
       if (!enabled) { stop(); report({ active: false, message: "" }); return; }
-      if (!desktop.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
-        attempted = ""; stop(); report({ active: false, message: "Framegen chỉ dùng trên máy tính ở giao diện rộng." }); return;
-      }
       if (video!.mediaKeys) {
         attempted = ""; stop(); report({ active: false, message: "Nguồn EME/DRM không hỗ trợ framegen. Đang phát video gốc." }); return;
       }
@@ -74,10 +70,9 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
     }
     const events = ["loadedmetadata", "loadeddata", "resize", "emptied", "encrypted"];
     events.forEach((event) => video.addEventListener(event, update));
-    desktop.addEventListener("change", update); update();
+    update();
     return () => {
       stopped = true; stop(); events.forEach((event) => video.removeEventListener(event, update));
-      desktop.removeEventListener("change", update);
     };
   }, [enabled, sourceKey, videoRef, multiplier, model]);
 

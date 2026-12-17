@@ -8,10 +8,11 @@ export function useVideoControlsVisibility(videoRef: RefObject<HTMLVideoElement 
   useEffect(() => {
     const video = videoRef.current, controls = controlsRef.current, frame = video?.parentElement;
     if (!active || !video || !controls || !frame) return;
+    const canHover = window.matchMedia("(hover: hover)");
     let timer: number | undefined, interacting = false;
     const clear = () => { window.clearTimeout(timer); timer = undefined; };
     const canHide = () => !video.paused && !video.ended && !video.seeking && !interacting
-      && !controls.matches(":hover") && !controls.querySelector(":focus-visible");
+      && !(canHover.matches && controls.matches(":hover")) && !controls.querySelector(":focus-visible");
     function hide() {
       clear();
       if (!canHide()) return;
