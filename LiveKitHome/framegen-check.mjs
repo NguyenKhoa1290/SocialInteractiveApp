@@ -86,6 +86,10 @@ try {
     try {
       await page.waitForFunction(()=>!document.querySelector('canvas').hidden,{},{timeout:60000});
     } catch(e) {console.log('Framegen status:',await page.getByRole('status').textContent());throw e;}
+    assert.deepEqual(await page.evaluate(()=>{
+      const c=document.querySelector('canvas');
+      return [c.width,c.height];
+    }),await page.locator('#source').evaluate(v=>[v.videoWidth,v.videoHeight]),'Framegen must preserve source resolution');
     await page.getByRole('status').filter({hasText:'Framegen:'}).waitFor();
     console.log('GPU:',await page.evaluate(()=>window.__framegenGpu));
     console.log('GPU presentation:',await page.getByRole('status').textContent());

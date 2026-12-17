@@ -36,7 +36,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
       if (stopped) return;
       if (!enabled) { stop(); report({ active: false, message: "" }); return; }
       if (!desktop.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
-        attempted = ""; stop(); report({ active: false, message: "Framegen thử nghiệm chỉ dùng trên máy tính ở giao diện rộng." }); return;
+        attempted = ""; stop(); report({ active: false, message: "Framegen chỉ dùng trên máy tính ở giao diện rộng." }); return;
       }
       if (video!.mediaKeys) {
         attempted = ""; stop(); report({ active: false, message: "Nguồn EME/DRM không hỗ trợ framegen. Đang phát video gốc." }); return;
@@ -51,7 +51,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
       if (attempted === size) return;
       stop(); attempted = size;
       abort = new AbortController(); const signal = abort.signal, run = sequence;
-      report({ active: false, message: "Đang tải model framegen thử nghiệm…" });
+      report({ active: false, message: "Đang tải model framegen…" });
       void createFramegenRuntime(video!, canvas!, signal, (state) => {
         if (run === sequence && !signal.aborted) report(state);
       }).then((result) => {

@@ -62,9 +62,8 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
   try {
     check();
     model = engine.loadModel(graph, manifest, new Uint8Array(weights));
-    // The experimental desktop mode keeps the source aspect, with a 1080p pool.
-    const scale = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
-    const width = Math.max(1, Math.round(video.videoWidth * scale)), height = Math.max(1, Math.round(video.videoHeight * scale));
+    // Keep the decoded source dimensions; allocation failures use native playback.
+    const width = video.videoWidth, height = video.videoHeight;
     canvas.width = width; canvas.height = height;
     stream = engine.stream(model, { width, height, internal: [512, 288], k: 1, fastRender: true,
       linearT: true, render: "bilinear", staticProtection: true }, { mode: "realtime", inputs: 12, outputs: 8 });
