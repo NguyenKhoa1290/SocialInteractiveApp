@@ -1,6 +1,7 @@
 // Callimeet host for the separately licensed FlyHigh engine / FlyHighFG2s.
 // The engine handles neural inference and pacing; playback/audio stay on <video>.
 import { loadFramegenAsset } from "./framegenAssets";
+import { FRAMEGEN_MODELS, type FramegenOptions } from "./framegenOptions";
 export type FrameGenerationState = { active: boolean; message: string };
 export function hasFramegenGpu() { return Boolean((navigator as Navigator & { gpu?: unknown }).gpu); }
 type Request = { id: number; t: number; due_ms: number };
@@ -17,14 +18,15 @@ function loadModules(wasm: ArrayBuffer) {
 }
 
 export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTMLCanvasElement,
-  signal: AbortSignal, onState: (state: FrameGenerationState) => void) {
+  signal: AbortSignal, onState: (state: FrameGenerationState) => void, options: FramegenOptions) {
   if (!hasFramegenGpu() || typeof video.requestVideoFrameCallback !== "function") throw new Error("WebGPU unavailable");
   const check = () => { if (signal.aborted) throw new DOMException("Aborted", "AbortError"); };
   const text = new TextDecoder();
+  const selected = FRAMEGEN_MODELS[options.model];
   const [{ fh, adapters }, weights, manifest, graph] = await Promise.all([
-    loadFramegenAsset("flyhigh_web_bg.wasm", signal).then(loadModules), loadFramegenAsset("flyhighfg2s.bin", signal),
-    loadFramegenAsset("flyhighfg2s.json", signal).then((bytes) => text.decode(bytes)),
-    loadFramegenAsset("graph2s.json", signal).then((bytes) => text.decode(bytes)),
+    loadFramegenAsset("flyhigh_web_bg.wasm", signal).then(loadModules), loadFramegenAsset(selected.weights, signal),
+    loadFramegenAsset(selected.manifest, signal).then((bytes) => text.decode(bytes)),
+    loadFramegenAsset(selected.graph, signal).then((bytes) => text.decode(bytes)),
   ]);
   check();
   const engine = await fh.FhEngine.create({});
@@ -65,7 +67,7 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
     canvas.width = width; canvas.height = height;
     stream = engine.stream(model, { width, height, internal: [512, 288], k: 1, fastRender: true,
       linearT: true, render: "bilinear", staticProtection: true }, { mode: "realtime", inputs: 12, outputs: 8 });
-    pacer = new fh.FhPacer({ ...adapters.pacerDefaults(), mode: { factor: 2 }, fpsLimit: 120, limitToDisplay: true });
+    pacer = new fh.FhPacer({ ...adapters.pacerDefaults(), mode: { factor: options.multiplier }, fpsLimit: 240, limitToDisplay: true });
     nudge = new adapters.ReadbackNudge(device);
     const source = new adapters.VideoSource(device, stream);
     presenter = new adapters.CanvasPresenter(device, canvas, stream);
@@ -97,7 +99,7 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
           presenter.present(tick.present.frame);
           if ("output" in tick.present.frame) freeAt[tick.present.frame.output] = 0;
           presents++; if (tick.present.mid) {
-            mids++; if (!showing) { showing = true; note(true, "Framegen 2× đang chạy…"); }
+            mids++; if (!showing) { showing = true; note(true, `Framegen ${options.multiplier}× · ${selected.label} đang chạy…`); }
           }
         }
         generate(now, tick.generate);

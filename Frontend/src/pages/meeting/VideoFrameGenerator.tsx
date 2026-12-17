@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createFramegenRuntime, hasFramegenGpu, type FrameGenerationState } from "./framegenRuntime";
 import { useVideoControlsVisibility } from "./useVideoControlsVisibility";
+import type { FramegenModel, FramegenMultiplier } from "./framegenOptions";
 
-export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, colorClass }: {
+export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, colorClass, multiplier = 2, model = "fg2s" }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   enabled: boolean;
+  multiplier?: FramegenMultiplier;
+  model?: FramegenModel;
   sourceKey: string;
   onState?: (state: FrameGenerationState) => void;
   colorClass: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  const surfaceKey = `${enabled}|${sourceKey}`;
+  const surfaceKey = `${enabled}|${sourceKey}|${multiplier}|${model}`;
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
   const active = renderedKey === surfaceKey;
   const controlsVisible = useVideoControlsVisibility(videoRef, controlsRef, active);
@@ -31,7 +34,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
     function report(state: FrameGenerationState) {
       if (stopped) return;
       if (!last || last.active !== state.active || last.message !== state.message) {
-        last = state; setRenderedKey(state.active ? `${enabled}|${sourceKey}` : null); notify.current?.(state);
+        last = state; setRenderedKey(state.active ? `${enabled}|${sourceKey}|${multiplier}|${model}` : null); notify.current?.(state);
       }
     }
     function stop() { sequence++; abort?.abort(); runtime?.dispose(); runtime = undefined; }
@@ -57,7 +60,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
       report({ active: false, message: "Đang tải model framegen…" });
       void createFramegenRuntime(video!, canvas!, signal, (state) => {
         if (run === sequence && !signal.aborted) report(state);
-      }).then((result) => {
+      }, { multiplier, model }).then((result) => {
         if (stopped || signal.aborted || run !== sequence) result.dispose(); else runtime = result;
       }).catch(() => {
         if (!stopped && !signal.aborted && run === sequence) report({ active: false, message: "Không khởi tạo được framegen trên GPU này. Đang phát video gốc." });
@@ -70,7 +73,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
       stopped = true; stop(); events.forEach((event) => video.removeEventListener(event, update));
       desktop.removeEventListener("change", update);
     };
-  }, [enabled, sourceKey, videoRef]);
+  }, [enabled, sourceKey, videoRef, multiplier, model]);
 
   // Only the rendering surface changes. Playback, sound and recovery still
   // belong to the original video element, so settings do not reload the stream.

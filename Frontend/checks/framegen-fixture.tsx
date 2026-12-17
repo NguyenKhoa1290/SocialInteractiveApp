@@ -14,7 +14,7 @@ export function Fixture() {
   return <main style={{ padding: 20, maxWidth: 800, margin: "auto", "--s": 0.8 } as React.CSSProperties}>
     <div className="iptv-player-frame" style={{ height: 300 }}>
       <video id="source" ref={ref} controls autoPlay muted playsInline className="meet-iptv-video" />
-      <VideoFrameGenerator videoRef={ref} enabled={options.taoKhungHinh} sourceKey="fixture" onState={setState} colorClass="" />
+      <VideoFrameGenerator videoRef={ref} enabled={options.taoKhungHinh} multiplier={options.heSoKhungHinh} model={options.modelKhungHinh} sourceKey="fixture" onState={setState} colorClass="" />
     </div>
     <IptvFrameGenerationSettings options={options} onChange={setOptions} audioOnly={false} state={state} />
   </main>;

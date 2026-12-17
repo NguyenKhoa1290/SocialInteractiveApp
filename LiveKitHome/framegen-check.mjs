@@ -15,7 +15,8 @@ const assets = new URL('../Frontend/public/framegen/', import.meta.url);
 const testAssets = new URL('../Frontend/checks/framegen-assets/', import.meta.url);
 const upstream = JSON.parse(await readFile(new URL('upstream.json', assets)));
 const remoteBase=`https://raw.githubusercontent.com/MONZikWasTaken/Framegen/${upstream.commit}/extension/engine/`;
-const externalNames=['flyhigh_web_bg.wasm','flyhighfg2s.bin','flyhighfg2s.json','graph2s.json'];
+const lightNames=['flyhigh_web_bg.wasm','flyhighfg2s.bin','flyhighfg2s.json','graph2s.json'];
+const externalNames=[...lightNames,'flyhighfg2.bin','flyhighfg2.json','graph2.json'];
 const external=new Map(await Promise.all(externalNames.map(async name=>[name,await readFile(new URL(name,testAssets))])));
 for (const [name, hash] of Object.entries(upstream.files)) {
   assert.equal(createHash('sha256').update(external.get(name)||await readFile(new URL(name, assets))).digest('hex'), hash, `Changed vendor file: ${name}`);
@@ -94,7 +95,14 @@ try {
     await page.evaluate(async()=>{
       const fh=await import('/framegen/flyhigh_web.js');
       const create=fh.FhEngine.create;
-      fh.FhEngine.create=async(options)=>{const engine=await create(options);window.__framegenGpu=engine.info();return engine;};
+      fh.FhEngine.create=async(options)=>{
+        const engine=await create(options);window.__framegenGpu=engine.info();
+        const load=engine.loadModel.bind(engine);
+        engine.loadModel=(...args)=>{window.__framegenModel=JSON.parse(args[1]).meta.model;return load(...args);};
+        return engine;
+      };
+      const source=fh.FhPacer.prototype.sourceFrame;
+      fh.FhPacer.prototype.sourceFrame=function(...args){window.__framegenMode=this.options().mode;return source.apply(this,args);};
     });
     await page.getByRole('switch').click();
     try {
@@ -109,7 +117,7 @@ try {
     console.log('GPU presentation:',await page.getByRole('status').textContent());
     await page.waitForTimeout(2200);
     console.log(`Steady presentation (${size}):`,await page.getByRole('status').textContent());
-    assert.deepEqual([...new Set(modelRequests.map(url=>url.slice(remoteBase.length)))].sort(),externalNames.toSorted(),'Model and WASM must come directly from pinned upstream');
+    assert.deepEqual([...new Set(modelRequests.map(url=>url.slice(remoteBase.length)))].sort(),lightNames.toSorted(),'Only the selected light model and WASM should download');
     assert.equal(await page.locator('#source').getAttribute('src'),original);
     const controls=page.locator('.iptv-framegen-controls');
     const frame=page.locator('.iptv-player-frame');
@@ -142,6 +150,20 @@ try {
     await page.getByRole('status').filter({hasText:'chỉ dùng trên máy tính'}).waitFor();await native(page);
     await page.setViewportSize({width:1280,height:800});
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    const lightDownloads=modelRequests.length;
+    for(const factor of [3,4,2]) {
+      await page.getByLabel('Hệ số khung hình').selectOption(String(factor));
+      await page.waitForFunction(f=>!document.querySelector('canvas').hidden&&window.__framegenMode?.factor===f,factor);
+      assert.equal(await page.locator('#source').getAttribute('src'),original);
+    }
+    assert.equal(modelRequests.length,lightDownloads,'Factor changes must not redownload the model');
+    await page.getByLabel('Model framegen').selectOption('fg2');
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden&&window.__framegenModel==='FlyHighFG2');
+    assert.deepEqual([...new Set(modelRequests.map(url=>url.slice(remoteBase.length)))].sort(),externalNames.toSorted());
+    await page.getByLabel('Model framegen').selectOption('fg2s');
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden&&window.__framegenModel==='FlyHighFG2s');
+    assert.equal(await page.locator('#source').getAttribute('src'),original);
+    console.log('PASS 2x/3x/4x reach the Pacer, both real models run, factor/model switching keeps the source');
     await page.getByRole('switch').click();await native(page);
     console.log('PASS actual neural frame generation on decoded video, pause/resume, off and original source retained');
 

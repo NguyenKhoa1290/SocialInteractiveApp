@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { useHdrDisplay } from "../../lib/useHdrDisplay";
 import { VideoFrameGenerator } from "./VideoFrameGenerator";
 import type { FrameGenerationState } from "./framegenRuntime";
+import type { FramegenModel, FramegenMultiplier } from "./framegenOptions";
 
 // Trinh phat cho Mini App IPTV (UC-37 buoc 3-5).
 //
@@ -69,6 +70,8 @@ export type TuyChonPhat = {
   // Hieu ung mau/sang cuc bo; khong chuyen luong SDR thanh HDR that.
   giaLapHdr: boolean;
   taoKhungHinh: boolean;
+  heSoKhungHinh: FramegenMultiplier;
+  modelKhungHinh: FramegenModel;
 };
 
 export type IptvStreamMetadata = {
@@ -88,6 +91,8 @@ export const TUY_CHON_MAC_DINH: TuyChonPhat = {
   amLuong: 1,
   giaLapHdr: false,
   taoKhungHinh: false,
+  heSoKhungHinh: 2,
+  modelKhungHinh: "fg2s",
 };
 
 // Ba dinh dang luong, ba thu vien - trinh duyet khong tu phat duoc cai nao
@@ -752,6 +757,7 @@ export function IptvPlayer({
             den) va thay bang khung "Mau file am thanh dang phat" (Figma 154:2). */}
         <video ref={videoRef} controls={!laAmThanh} playsInline className={`meet-iptv-video${lopGiaLapHdr}`} />
         <VideoFrameGenerator videoRef={videoRef} enabled={Boolean(tuyChon?.taoKhungHinh) && !laAmThanh}
+          multiplier={tuyChon?.heSoKhungHinh ?? 2} model={tuyChon?.modelKhungHinh ?? "fg2s"}
           sourceKey={`${src}|${generation}`} onState={onFrameGenerationState} colorClass={lopGiaLapHdr} />
 
         {laAmThanh && status !== "failed" && status !== "recovering" && (

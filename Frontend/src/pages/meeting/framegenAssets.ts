@@ -6,6 +6,9 @@ const hashes = {
   "flyhighfg2s.bin": "a1dce13a0baefa372647a6516cf0af334788127f6053d99908687129051de549",
   "flyhighfg2s.json": "9b7aafeb98756dea015d0d9da8e39a0ec48577325994f05347bf10d6ab560ef0",
   "graph2s.json": "3e6e878b427d76c5632d9cf22013254c1091721ca2d3f484780514b900f80ff6",
+  "flyhighfg2.bin": "c17d9baecfeec664607677cea5f69ff2d6400d68d8af4bb8fa0137853dc14e67",
+  "flyhighfg2.json": "fb8a69e1e3749c5bb82cba0c155c49e5928607b6fc4d558f2ef02451fbede5ba",
+  "graph2.json": "b8e472ddb4b044713789620f5f522ac489568622b8df5f2276a479e9b947202f",
 };
 type Asset = keyof typeof hashes;
 const memory = new Map<Asset, ArrayBuffer>();
