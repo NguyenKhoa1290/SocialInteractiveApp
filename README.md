@@ -23,7 +23,7 @@ tiết tại [`Congviec/he-thong-tong-hop-kien-truc-csdl-api-roadmap.md`](Congvi
                                      (không có DB riêng —
                                       lớp điều phối)
 
-   Hạ tầng dùng chung: Kafka · RabbitMQ · Redis · MinIO · LiveKit + TURN · K8s
+   Hạ tầng dùng chung: Kafka · RabbitMQ · Redis · MinIO · LiveKit + proxy/tunnel · K8s
 ```
 
 - **Database per Service** — mỗi service 1 Postgres vật lý riêng; liên kết giữa các service khác DB
@@ -53,7 +53,8 @@ qua HTTP (`/internal/*`, không qua API Gateway public).
 - **CSDL:** PostgreSQL (schema quản lý bằng SQL thuần, không dùng EF Migrations)
 - **Nhắn tin/sự kiện:** Apache Kafka (KRaft mode), RabbitMQ, Redis
 - **Lưu trữ file:** MinIO (S3-compatible)
-- **Gọi video/voice:** LiveKit (WebRTC SFU) + TURN
+- **Gọi video/voice:** LiveKit tự host (WebRTC SFU); signaling qua Cloudflare,
+  ICE media qua Pinggy — xem [LiveKitHome](LiveKitHome/README.md)
 - **Hạ tầng:** Kubernetes (Docker Desktop + `kind` lúc dev, k3s lúc lên server thật), Helm
 - **Xác thực:** JWT (HMAC), OTP qua SMTP (Gmail)
 
@@ -89,6 +90,9 @@ key MinIO/LiveKit...) trước khi chạy.
 
 ## Tài liệu
 
+- [Thiết kế phòng họp, framegen và mật độ UI hiện hành](Congviec/thiet-ke-phong-hop-framegen-va-mat-do-ui.md)
+  — responsive, chat theo luồng, IPTV, model tải trực tiếp, giới hạn FPS/DPI
+  và phạm vi đã kiểm chứng; cập nhật theo mã nguồn đến `34cf40d`.
 - [Tài liệu thiết kế tổng hợp](Congviec/he-thong-tong-hop-kien-truc-csdl-api-roadmap.md) — kiến
   trúc chi tiết, thiết kế CSDL, OpenAPI spec, tiến độ triển khai từng service (tick `[x]` cho từng
   API/tích hợp đã hoàn thành, kèm ghi chú mọi quyết định tự đưa ra khi tài liệu gốc chưa mô tả rõ).

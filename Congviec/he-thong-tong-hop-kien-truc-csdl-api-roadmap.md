@@ -4,6 +4,14 @@
 
 *Nền tảng Chat, Gọi video và Workspace*
 
+> **Cập nhật thiết kế hiện hành — 17/12/2026:** phần frontend phòng họp,
+> chat theo luồng, IPTV/framegen và mật độ UI được tổng hợp tại
+> [Thiết kế phòng họp, framegen và mật độ UI](thiet-ke-phong-hop-framegen-va-mat-do-ui.md).
+> Các mục Phase và số đo cũ bên dưới là lịch sử triển khai; khi khác với
+> tài liệu hiện hành hoặc mã nguồn, không dùng chúng để mô tả hành vi hiện tại.
+> Hạ tầng LiveKit tại nhà và phục hồi kết nối xem
+> [LiveKitHome/README.md](../LiveKitHome/README.md).
+
 ---
 
 ## Mục lục
@@ -33,7 +41,7 @@ Hệ thống theo kiến trúc **microservices**, mỗi service sở hữu 1 dat
 - **SpamTrackingService** — phát hiện & xử lý spam tự động
 - **Search Chat Service** — tìm kiếm lịch sử chat (Redis cho dữ liệu nóng, Postgres cho dữ liệu lạnh)
 
-**Hạ tầng nền:** Apache Kafka (event log: Register, Chat Log, Error Log) · RabbitMQ (task-queue cho notification/side-effect) · Redis (cache chung, đồng bộ từ Postgres qua Kafka) · MinIO (object storage — file > 20MB đẩy sang kho cloud, xem `storage_provider`) · LiveKit + TURN (WebRTC, giới hạn 100 người/room — **chạy trên LiveKit Cloud managed**, không tự dựng: server nhà bị CGNAT nên không port-forward được dải UDP; xem `HUONG-DAN-DEPLOY.md` mục 6.0) · K8s (Admin Service dùng Service Account read-only để giám sát).
+**Hạ tầng nền:** Apache Kafka (event log: Register, Chat Log, Error Log) · RabbitMQ (task-queue cho notification/side-effect) · Redis (cache chung, đồng bộ từ Postgres qua Kafka) · MinIO (object storage — file > 20MB đẩy sang kho cloud, xem `storage_provider`) · LiveKit tự host tại nhà, signaling qua Cloudflare và ICE media qua tunnel Pinggy (xem [thiết kế và phục hồi kết nối](../LiveKitHome/README.md); server nhà chỉ được chọn khi `LiveKit:HomeEnabled` bật, lựa chọn server công khai hiện bị khóa) · K8s (Admin Service dùng Service Account read-only để giám sát).
 
 **Nguyên tắc xuyên suốt:**
 - Mỗi service 1 DB riêng → khoá ngoại giữa các service khác DB chỉ là **liên kết logic** (FK\*), không được DB ràng buộc, tầng ứng dụng tự đảm bảo.
@@ -4672,6 +4680,26 @@ server), chỉ tách CSDL riêng theo "database per service".
   trong Redis — dữ liệu phiên, không bền vững, đúng tinh thần "session-scoped
   hợp với Redis hơn" đã ghi trong Ghi chú/Điểm mở mục 7.2.
 
+
+---
+
+### 7.5 Thiết kế frontend phòng họp và xử lý video cục bộ hiện hành
+
+Thiết kế chi tiết, sơ đồ dữ liệu và liên kết tới mã nguồn nằm tại
+[Thiết kế phòng họp, framegen và mật độ UI](thiet-ke-phong-hop-framegen-va-mat-do-ui.md).
+Các quyết định mới cần giữ khi phát triển tiếp:
+
+- Responsive theo viewport CSS, mobile tại tối đa 900 px; `DeviceGate` giữ
+  giới hạn kích thước/tỷ lệ nhưng không chặn theo loại thiết bị.
+- Chat cạnh phòng họp có thanh kéo, tối thiểu 320 px; tin thảo luận được
+  gom dưới tin gốc qua `replyToId`, không thay schema tin nhắn.
+- Framegen chạy cục bộ trên WebGPU của người xem, chọn FlyHighFG2s/FG2 và
+  2×–4×. WASM/model tải trực tiếp upstream được ghim phiên bản, có SHA-256/cache.
+- Không có trần FPS cố định trong host; theo nhịp trình duyệt và khả năng GPU.
+  Nguồn EME/DRM hoặc lỗi xử lý giữ video gốc; tua giữ thanh điều khiển ổn định.
+- Mật độ UI dùng trần tỉ lệ CSS chung, không giả mạo DPR hay khóa DPI hệ điều hành.
+
+Các thay đổi framegen/mật độ UI không thêm API, database hoặc GPU server.
 
 ---
 

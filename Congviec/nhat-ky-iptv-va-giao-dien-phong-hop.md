@@ -2,6 +2,14 @@
 
 **Đợt làm ngày 01/09/2026** — Frontend (React) và Media Service
 
+> **Thiết kế hiện hành — 17/12/2026:** các mục chặn điện thoại và đề xuất
+> upscale ở tài liệu này chỉ còn giá trị lịch sử. Hệ thống hiện có responsive
+> mobile, framegen FlyHigh trên client, tải model trực tiếp upstream và trần
+> mật độ UI chung. Xem
+> [Thiết kế phòng họp, framegen và mật độ UI](thiet-ke-phong-hop-framegen-va-mat-do-ui.md).
+> Phương án LiveKit tại nhà cũng đã có triển khai riêng:
+> [LiveKitHome/README.md](../LiveKitHome/README.md).
+
 Tài liệu này ghi lại những gì đã đổi, **vì sao** đổi, và số đo thu được trên
 hệ thống thật (`cachephoarong.click`). Phần cuối là việc còn phải làm.
 
