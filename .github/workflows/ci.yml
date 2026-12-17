@@ -53,6 +53,10 @@ jobs:
         if: matrix.service == 'Media'
         run: dotnet run --project MediaService/tests/MeetingServerPolicy.Checks/MeetingServerPolicy.Checks.csproj -c Release
 
+      - name: Check IPTV playlist metadata
+        if: matrix.service == 'Media'
+        run: dotnet run --project MediaService/tests/PlaylistMetadata.Checks/PlaylistMetadata.Checks.csproj -c Release
+
   presentation-checks:
     name: Presentation lifecycle
     runs-on: ubuntu-latest

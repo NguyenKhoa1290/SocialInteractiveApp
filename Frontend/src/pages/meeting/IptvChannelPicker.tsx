@@ -442,6 +442,11 @@ export function IptvChannelPicker({
   const cuaAdmin = lists.filter((l) => l.isShared);
 
   // Hai buoc cuoi dung CHUNG mot khoi o nhap - chi khac hang nut ben duoi.
+  // The host already resolved the playing channel's key. Display that default
+  // without writing it into manual overrides (which would restart the player).
+  const khoaTuDong = buoc === "dangphat"
+    ? layClearKeyTuMetadata(slot?.metadata?.clearKey, slot?.metadata?.licenseKey)
+    : "";
   const khoiTuyChinh = (
     <>
       <p className="mpop-nhan-nho">
@@ -535,7 +540,7 @@ export function IptvChannelPicker({
       <p className="mpop-nhan-nho" style={{ marginTop: 8 }}>KID:KEY (hex 32 ký tự mỗi phần)</p>
       <input
         className="mpop-o-nhap"
-        value={tuyChon.khoaClearKey}
+        value={tuyChon.khoaClearKey || khoaTuDong}
         onChange={(e) => onDoiTuyChon({ ...tuyChon, khoaClearKey: e.target.value })}
         placeholder="KID:KEY hoặc chỉ KID rồi bấm Lấy Key"
       />

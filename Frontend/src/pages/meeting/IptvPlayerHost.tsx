@@ -41,6 +41,7 @@ type IptvSlotApi = {
   error: string | null;
   // Lo ra de khung trinh bay con dat duoc link "mo luong o tab moi".
   streamUrl: string | null;
+  metadata: IptvStreamMetadata | null;
   // Gan lam ref cho o muon dat trinh phat vao.
   mount: (el: HTMLDivElement | null) => void;
   requestStream: () => void;
@@ -186,7 +187,7 @@ export function IptvPlayerHost({
   const status: SlotStatus =
     channelId === null && !channelUrl ? "idle" : error ? "error" : streamUrl ? "ready" : "loading";
 
-  const api = useMemo<IptvSlotApi>(() => ({ status, error, streamUrl, mount, requestStream }), [status, error, streamUrl, mount, requestStream]);
+  const api = useMemo<IptvSlotApi>(() => ({ status, error, streamUrl, metadata, mount, requestStream }), [status, error, streamUrl, metadata, mount, requestStream]);
 
   return (
     <IptvSlotContext.Provider value={api}>

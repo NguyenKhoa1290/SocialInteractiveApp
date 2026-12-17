@@ -134,7 +134,7 @@ public static class M3uPlaylist
                         else if (key.EndsWith("license_type", StringComparison.Ordinal))
                             pendingLicenseType = value;
                         else if (key.EndsWith("license_key", StringComparison.Ordinal))
-                            pendingLicenseKey = AbsolutizeAny(value, baseUrl);
+                            pendingLicenseKey = LicenseValue(value, baseUrl);
                         continue;
                     }
 
@@ -196,6 +196,17 @@ public static class M3uPlaylist
             return combined.ToString();
 
         return null;
+    }
+
+    private static string? LicenseValue(string value, string baseUrl)
+    {
+        // A hex KID starting with a digit is not a URI scheme. Resolving it
+        // against the playlist URL would incorrectly turn raw key data into a URL.
+        if (Regex.IsMatch(value, @"^[0-9a-fA-F]{32}:[0-9a-fA-F]{32}(\s*,\s*[0-9a-fA-F]{32}:[0-9a-fA-F]{32})*$") ||
+            value.StartsWith('{'))
+            return value;
+
+        return AbsolutizeAny(value, baseUrl);
     }
 
     private static string? AbsolutizeAny(string value, string baseUrl)
