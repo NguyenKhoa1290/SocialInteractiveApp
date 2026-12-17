@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { VideoUpscaler } from "../src/pages/meeting/VideoUpscaler";
 import { IptvUpscaleSettings } from "../src/pages/meeting/IptvUpscaleSettings";
 import { TUY_CHON_MAC_DINH } from "../src/pages/meeting/IptvPlayer";
-import type { UpscaleState } from "../src/pages/meeting/fsrRenderer";
+import type { UpscaleState } from "../src/pages/meeting/upscaleSizing";
 import "../src/index.css";
 import "../src/pages/meeting/meeting.css";
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { createFsrRenderer, type UpscaleResolution, type UpscaleState } from "./fsrRenderer";
+import { type UpscaleResolution, type UpscaleState } from "./upscaleSizing";
+import { createFsrcnnRenderer, loadFsrcnnSource } from "./fsrcnnRenderer";
 
 export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, colorClass }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -23,7 +24,8 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
     if (!video || !canvas) return;
     let stopped = false, failed = false, frameId: number | undefined, raf = 0, lastTime = -1;
     let lastReport: UpscaleState | undefined;
-    let renderer: ReturnType<typeof createFsrRenderer> | undefined;
+    let renderer: ReturnType<typeof createFsrcnnRenderer> | undefined;
+    let initializing = false;
     function report(isActive: boolean, message: string) {
       if (stopped) return;
       setRenderedKey(isActive ? `${enabled}|${target}|${sourceKey}` : null);
@@ -57,13 +59,24 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
       // ClearKey on Chrome). Keep the original protected surface visible rather
       // than hiding it behind a canvas that appears to have rendered correctly.
       if (video!.mediaKeys) {
-        report(false, "Nguồn đang dùng EME/DRM; FSR không áp dụng để tránh màn hình đen. Đang phát video gốc."); return;
+        report(false, "Nguồn đang dùng EME/DRM; FSRCNNX không áp dụng để tránh màn hình đen. Đang phát video gốc."); return;
+      }
+      if (!renderer) {
+        if (!initializing) {
+          initializing = true;
+          report(false, "Đang tải bộ xử lý FSRCNNX 8-0-4-1…");
+          void loadFsrcnnSource().then((model) => {
+            if (stopped || failed) return;
+            renderer = createFsrcnnRenderer(canvas!, model);
+            update();
+          }).catch(() => { if (!stopped) fail(); });
+        }
+        return;
       }
       try {
-        renderer ??= createFsrRenderer(canvas!);
         const size = renderer.draw(video!, video!.videoWidth, video!.videoHeight, target);
         if (!size) report(false, "Đang phát video gốc theo giới hạn của GPU.");
-        else report(true, `FSR 1: ${video!.videoWidth} × ${video!.videoHeight} → ${size.width} × ${size.height}`);
+        else report(true, `FSRCNNX 8-0-4-1: ${video!.videoWidth} × ${video!.videoHeight} → ${size.width} × ${size.height}`);
       } catch { fail(); }
     }
     function schedule() {
@@ -118,7 +131,7 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
   }, [active, videoRef]);
 
   return <>
-    <canvas key={surfaceKey} ref={canvasRef} className={`iptv-fsr-canvas${colorClass}`} hidden={!active} aria-label="Video nâng độ phân giải FSR 1" />
+    <canvas key={surfaceKey} ref={canvasRef} className={`iptv-fsr-canvas${colorClass}`} hidden={!active} aria-label="Video nâng độ phân giải FSRCNNX 8-0-4-1" />
     {active && <div className="iptv-fsr-controls">
       <button type="button" aria-label={paused ? "Phát" : "Tạm dừng"} onClick={() => {
         const v = videoRef.current;

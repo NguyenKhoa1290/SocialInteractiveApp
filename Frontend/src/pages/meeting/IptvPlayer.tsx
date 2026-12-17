@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { useHdrDisplay } from "../../lib/useHdrDisplay";
 import { VideoUpscaler } from "./VideoUpscaler";
-import type { UpscaleResolution, UpscaleState } from "./fsrRenderer";
+import type { UpscaleResolution, UpscaleState } from "./upscaleSizing";
 
 // Trinh phat cho Mini App IPTV (UC-37 buoc 3-5).
 //

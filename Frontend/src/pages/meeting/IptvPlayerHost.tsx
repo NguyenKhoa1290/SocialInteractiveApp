@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { iptvApi } from "../../api/mediaApi";
 import { IptvPlayer, type IptvStreamMetadata, type TuyChonPhat } from "./IptvPlayer";
 import { extractApiError } from "../../lib/apiError";
-import type { UpscaleState } from "./fsrRenderer";
+import type { UpscaleState } from "./upscaleSizing";
 
 // Giu MOT trinh phat IPTV duy nhat cho ca phien hop.
 //

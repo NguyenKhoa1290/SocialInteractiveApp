@@ -137,7 +137,7 @@ jobs:
           npm ci --prefix ../Frontend
           npx playwright install --with-deps chromium
           npm run test:loopback
-      - name: Check FSR video upscaling and safe fallback
+      - name: Check FSRCNNX video upscaling and safe fallback
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg

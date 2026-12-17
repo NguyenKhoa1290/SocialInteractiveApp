@@ -35,10 +35,13 @@ try {
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   await page.goto(base + '/__fsr-check');
   const gpu = await page.evaluate(async () => {
-    const { createFsrRenderer, fsrOutputSize, fsrTargetChoices } = await import('/src/pages/meeting/fsrRenderer.ts');
+    const { upscaleOutputSize, upscaleTargetChoices } = await import('/src/pages/meeting/upscaleSizing.ts');
+    const { createFsrcnnRenderer, loadFsrcnnSource } = await import('/src/pages/meeting/fsrcnnRenderer.ts');
+    const { referenceFsrcnn } = await import('/checks/fsrcnn-reference.ts');
+    const model = await loadFsrcnnSource();
     const source = document.createElement('canvas'); source.width = 32; source.height = 18;
     const ctx = source.getContext('2d');
-    const output = document.createElement('canvas'); const renderer = createFsrRenderer(output);
+    const output = document.createElement('canvas'); const renderer = createFsrcnnRenderer(output, model);
     const gl = output.getContext('webgl2');
     const pixel = (x, y) => { const a = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, a); return [...a]; };
     const constants = [];
@@ -51,23 +54,36 @@ try {
     const size = renderer.draw(source, 32, 18, 720);
     const top = pixel(32, 33), bottom = pixel(32, 2);
     const native = renderer.draw(source, 32, 18, 10);
+    const pattern = ctx.createImageData(32, 18), luma = new Float64Array(32*18);
+    for (let y=0; y<18; y++) for (let x=0; x<32; x++) {
+      const value = (x*31+y*57+x*y*3)%256, p=(y*32+x)*4;
+      pattern.data.set([value,value,value,255],p);
+      luma[(17-y)*32+x]=value/255; // GL readPixels and shader rows start at the bottom.
+    }
+    ctx.putImageData(pattern,0,0); renderer.draw(source,32,18,36);
+    const actual = new Uint8Array(64*36*4); gl.readPixels(0,0,64,36,gl.RGBA,gl.UNSIGNED_BYTE,actual);
+    const reference = referenceFsrcnn(model,luma,32,18);
+    let maxError=0;
+    for (let i=0;i<reference.length;i++) for (let c=0;c<3;c++) maxError=Math.max(maxError,Math.abs(reference[i]-actual[i*4+c]));
     // A wide, short texture proves the app no longer imposes a 4096px ceiling
     // without allocating a full 4K video frame on software-rendered CI GPUs.
     source.width = 2200; source.height = 16;
     const hardwareLimit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
     const over4096 = renderer.draw(source, 2200, 16, 32);
     renderer.dispose();
-    return { constants, top, bottom, size, native, over4096, hardwareLimit, wide: fsrOutputSize(3840, 1600, 2160),
-      limited: fsrOutputSize(3840, 1600, 2160, 4096), portrait: fsrOutputSize(360, 640, 1080),
-      targets: [[0, 0], [640, 480], [1280, 720], [1920, 1080], [3840, 2160]].map(([w, h]) => fsrTargetChoices(w, h)) };
+    return { constants, top, bottom, size, native, maxError, over4096, hardwareLimit, wide: upscaleOutputSize(3840, 1600, 2160),
+      limited: upscaleOutputSize(3840, 1600, 2160, 4096), portrait: upscaleOutputSize(360, 640, 1080),
+      targets: [[0, 0], [640, 480], [1280, 720], [1920, 1080], [3840, 2160]].map(([w, h]) => upscaleTargetChoices(w, h)) };
   });
   for (const { value, pixel } of gpu.constants) assert(pixel.slice(0, 3).every(v => Math.abs(v - value) <= 2), `Constant ${value} changed`);
   assert(gpu.top[0] > 245 && gpu.top[2] < 5 && gpu.bottom[2] > 245 && gpu.bottom[0] < 5, 'Video orientation/color changed');
   assert.deepEqual(gpu.size, { width: 64, height: 36 }); assert.equal(gpu.native, null);
+  assert(gpu.maxError <= 3, `FSRCNNX diverges from original weights: maximum error ${gpu.maxError}/255`);
   assert.equal(gpu.wide.width, 5184); assert.equal(gpu.limited.width, 4096); assert.equal(gpu.portrait.height, 1080);
   if (gpu.hardwareLimit >= 4400) assert.deepEqual(gpu.over4096, { width: 4400, height: 32 });
   assert.deepEqual(gpu.targets, [[], [480, 540, 720, 960], [720, 1080, 1440], [1080, 1440, 2160], [2160]]);
-  console.log('PASS WebGL2 EASU + RCAS compile, flat colors, orientation, sizing and native bypass');
+  console.log('PASS WebGL2 FSRCNNX 14-pass compile, flat colors, orientation, sizing and native bypass');
+  console.log(`PASS original-weight CPU reference vs GPU: maximum error ${gpu.maxError}/255`);
 
   // Actual decoded video frames (generated locally, without any source account).
   await page.locator('#source').waitFor();
@@ -75,7 +91,7 @@ try {
     video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
     video.loop = true; await video.play();
   }, [...clip]);
-  const toggle = page.getByRole('switch', { name: 'Nâng độ phân giải FSR 1' });
+  const toggle = page.getByRole('switch', { name: 'Nâng độ phân giải FSRCNNX 8-0-4-1' });
   const target = page.getByLabel('Độ phân giải đích');
   await page.getByText('Video hiện tại: 320 × 180.', { exact: true }).waitFor();
   assert.deepEqual(await target.locator('option').evaluateAll(nodes => nodes.map(n => n.value)), ['180', '240', '360']);
@@ -157,10 +173,47 @@ try {
   await unsupported.locator('#source').evaluate(async (v, bytes) => {
     v.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' })); v.loop = true; await v.play();
   }, [...clip]);
-  await unsupported.getByRole('switch', { name: 'Nâng độ phân giải FSR 1' }).click();
+  await unsupported.getByRole('switch', { name: 'Nâng độ phân giải FSRCNNX 8-0-4-1' }).click();
   await unsupported.getByRole('status').filter({ hasText: 'Không thể xử lý' }).waitFor();
   assert(await unsupported.locator('#source').evaluate(v => !v.paused && v.controls));
   console.log('PASS WebGL2 unavailable: original playback and controls preserved');
+
+  const noFloat = await browser.newPage();
+  await noFloat.addInitScript(() => {
+    const original = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function(name) {
+      return name === 'EXT_color_buffer_float' ? null : original.call(this, name);
+    };
+  });
+  await noFloat.goto(base + '/__fsr-check');
+  await noFloat.locator('#source').evaluate(async (v, bytes) => {
+    v.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'video/webm'}));v.loop=true;await v.play();
+  }, [...clip]);
+  await noFloat.getByRole('switch').click();
+  await noFloat.getByRole('status').filter({ hasText: 'Không thể xử lý' }).waitFor();
+  assert(await noFloat.locator('#source').evaluate(v => !v.paused && v.controls));
+  assert(await noFloat.locator('canvas').evaluate(c => c.hidden));
+  console.log('PASS FP16 render targets unavailable: native video remains visible');
+
+  const loading = await browser.newPage();
+  let heldModel;
+  await loading.route('**/upscalers/FSRCNNX_x2_8-0-4-1.glsl', route => { heldModel = route; });
+  await loading.goto(base + '/__fsr-check');
+  await loading.locator('#source').evaluate(async (v, bytes) => {
+    v.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'video/webm'}));v.loop=true;await v.play();
+  }, [...clip]);
+  await loading.getByRole('switch').click();
+  await loading.getByRole('status').filter({hasText:'Đang tải bộ xử lý'}).waitFor();
+  await loading.getByRole('switch').click();
+  assert(heldModel, 'Model request was not intercepted');
+  await heldModel.fulfill({status:404,body:'Unavailable'});
+  await loading.unroute('**/upscalers/FSRCNNX_x2_8-0-4-1.glsl');
+  await loading.route('**/upscalers/FSRCNNX_x2_8-0-4-1.glsl', route => route.fulfill({status:404,body:'Unavailable'}));
+  await loading.getByRole('switch').click();
+  await loading.getByRole('status').filter({ hasText: 'Không thể xử lý' }).waitFor();
+  assert(await loading.locator('#source').evaluate(v => !v.paused && v.controls));
+  assert(await loading.locator('canvas').evaluate(c => c.hidden));
+  console.log('PASS toggle off during model loading and missing model preserve native playback');
 } finally {
   await browser?.close(); await server.close(); media.closeAllConnections(); await new Promise(r => media.close(r)); await rm(clipPath, { force: true });
 }
