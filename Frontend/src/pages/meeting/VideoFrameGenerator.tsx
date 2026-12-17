@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createFramegenRuntime, hasFramegenGpu, type FrameGenerationState } from "./framegenRuntime";
+import { useVideoControlsVisibility } from "./useVideoControlsVisibility";
 
 export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, colorClass }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -9,9 +10,11 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
   colorClass: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   const surfaceKey = `${enabled}|${sourceKey}`;
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
   const active = renderedKey === surfaceKey;
+  const controlsVisible = useVideoControlsVisibility(videoRef, controlsRef, active);
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -90,7 +93,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
 
   return <>
     <canvas key={surfaceKey} ref={canvasRef} className={`iptv-framegen-canvas${colorClass}`} hidden={!active} aria-label="Video nội suy khung hình" />
-    {active && <div className="iptv-framegen-controls">
+    {active && <div ref={controlsRef} className="iptv-framegen-controls" data-visible={controlsVisible}>
       <button type="button" aria-label={paused ? "Phát" : "Tạm dừng"} onClick={() => {
         const v = videoRef.current;
         if (v?.paused) void v.play().catch(() => {}); else v?.pause();
