@@ -1,11 +1,10 @@
 import { MeetingPopup } from "./MeetingPopup";
 import { MiniAppIcon } from "../miniapp/MiniAppIcon";
+import { MovieAppIcon } from "../miniapp/MovieAppIcon";
 
 // Popup "Bat dau khoi tao ung dung" - Figma 140:218.
 //
-// Ban thiet ke ve hai dong: IPTV va mot "Ten MiniApp / Mo ta....." de trong.
-// Dong thu hai la CHO CHO app sau, khong phai mot app that - nen o day chi
-// liet ke nhung app thuc su co, kem mot dong noi ro con lai se them sau.
+// Calli Movie is a catalog entry until its playback core is available.
 export function MeetingAppsDialog({
   moDuoc,
   onOpenIptv,
@@ -26,6 +25,14 @@ export function MeetingAppsDialog({
         <span className="mpop-app-chu">
           <b>IPTV</b>
           <em>Cần vào cuộc họp: Phát trực tiếp dịch vụ streamming</em>
+        </span>
+      </button>
+
+      <button type="button" className="mpop-app mpop-app-coming" disabled>
+        <MovieAppIcon size={68} />
+        <span className="mpop-app-chu">
+          <b>Calli Movie <span className="mpop-app-status">Sắp ra mắt</span></b>
+          <em>Xem phim cùng nhau, cần vào cuộc họp</em>
         </span>
       </button>
 

@@ -8,11 +8,12 @@ import { AddPlaylistDialog } from "./AddPlaylistDialog";
 import { EditPlaylistDialog } from "./EditPlaylistDialog";
 import { MiniAppInfoDialog } from "./MiniAppInfoDialog";
 import { MiniAppIcon } from "./MiniAppIcon";
+import { MovieAppIcon } from "./MovieAppIcon";
 import type { IptvChannelGroup, IptvChannelList } from "../../types/media";
 import "./miniapp.css";
 
 // Màn Mini App - Figma node 90:173. Ba panel, trái sang phải:
-//   1. Danh sách Mini App (hiện chỉ có Calli IPTV là app thật)
+//   1. Danh sách Mini App (IPTV khả dụng, Calli Movie sắp ra mắt)
 //   2. Danh sách Playlist: playlist riêng của mình, rồi mục "Admin Playlist"
 //   3. Kênh của playlist đang chọn, nhóm theo "playlist con"
 //
@@ -257,6 +258,14 @@ export function MiniAppPage() {
             <div className="ma-app-body">
               <p className="ma-app-name">Calli IPTV</p>
               <p className="ma-app-sub">Cần vào cuộc họp: Phát kênh cho cả phòng cùng xem</p>
+            </div>
+          </div>
+          <div className="ma-app" aria-disabled="true">
+            <MovieAppIcon />
+            <div className="ma-app-body">
+              <p className="ma-app-name">Calli Movie</p>
+              <p className="ma-app-sub">Xem phim cùng nhau, cần vào cuộc họp</p>
+              <p className="ma-app-sub">Sắp ra mắt</p>
             </div>
           </div>
         </div>

@@ -2109,6 +2109,18 @@
   cursor: not-allowed;
 }
 
+.mpop-app-coming:disabled { opacity: 1; background: #fff; }
+.mpop-app-status {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(133, 174, 176, 0.18);
+  font-size: max(12px, calc(14px * var(--s)));
+  color: #45686c;
+  vertical-align: middle;
+}
+
 .mpop-app-chu {
   display: flex;
   flex-direction: column;
