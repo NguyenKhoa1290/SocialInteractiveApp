@@ -2738,7 +2738,7 @@
     flex-direction: column;
     background: #fff;
     color: #293546;
-    --s: 0.8;
+    --s: var(--ui-scale-desktop);
   }
   .mroom-chat-inline .mpop-head-chat {
     flex-wrap: nowrap;

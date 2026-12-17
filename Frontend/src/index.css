@@ -90,13 +90,23 @@
      0.8 la mot chieu chinh CHU Y, khong phai sua tung con so: giu nguyen ty le
      giua cac thanh phan nhu ban thiet ke, chi thu ca cum lai. Doi mot dong nay
      la doi ca app. */
-  --s: 0.8;
+  /* Mat do UI tinh theo CSS pixel, khong nhan/chia devicePixelRatio.
+     Mot tran chung cho desktop, mobile va popup; man HiDPI chi tang do net.
+     Giu zoom cua trinh duyet/he dieu hanh do nguoi dung lua chon. */
+  --ui-scale-max: 0.8;
+  --ui-scale-desktop: min(0.8, var(--ui-scale-max));
+  --ui-scale-mobile: min(0.72, var(--ui-scale-max));
+  --ui-font-size: 16px;
+  --s: var(--ui-scale-desktop);
 
   --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: var(--sans);
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 16px/150% var(--sans);
+  font: var(--ui-font-size)/150% var(--sans);
+  /* Tranh mobile tu phong chu rieng khi doi huong/man hinh; van cho zoom. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   letter-spacing: 0;
   /* Chi SANG. Bao ro cho trinh duyet de o nhap, thanh cuon, lich chon ngay...
      cua he thong cung ve theo giao dien sang - khong thi may dat che do toi se

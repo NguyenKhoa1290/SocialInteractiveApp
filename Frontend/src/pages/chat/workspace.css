@@ -771,7 +771,7 @@
        avatar, the tin he thong va khung soan cua nhom trong to hon mat do
        desktop. Giam dong bo 10% o RIENG workspace de cac kich thuoc inline
        cua Avatar cung di theo, thay vi sua roi rac tung thanh phan. */
-    --s: 0.72;
+    --s: var(--ui-scale-mobile);
     position: relative;
     display: flex;
     flex-direction: column;
