@@ -14,6 +14,7 @@ export function Modal({
   width = 589,
   ariaLabel,
   closeOnEscape = true,
+  className,
 }: {
   // Chuoi rong = KHONG co dong tieu de. Hai popup Mini App (node 111:307 va
   // 112:695) mo dau bang bieu tuong app chu khong bang mot dong chu 36px -
@@ -28,6 +29,7 @@ export function Modal({
   // Popup co the mo them mot popup con (vi du Quan ly -> Them thanh vien).
   // Khi do popup cha khong duoc cung dong theo mot lan bam Escape.
   closeOnEscape?: boolean;
+  className?: string;
 }) {
   // Boc useCallback: neu khong, `close` la ham moi sau moi lan render nen
   // useEffect ben duoi go rooi gan lai bat su kien lien tuc.
@@ -56,7 +58,7 @@ export function Modal({
       }}
     >
       <div
-        className="md-card"
+        className={`md-card${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel ?? title}

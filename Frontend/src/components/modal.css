@@ -727,3 +727,34 @@
   padding: 8px;
   justify-content: center;
 }
+
+/* Storage history must scroll inside the dialog, even after many top-ups. */
+.md-card.md-storage {
+  min-height: 0;
+  max-height: calc((100dvh - 48px) / var(--s));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.md-storage .md-title { flex: none; }
+.md-storage .md-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.md-storage-usage { flex-wrap: wrap; }
+.md-storage-amount { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.md-storage-amount output { white-space: nowrap; font-weight: 700; }
+.md-storage-range { width: 100%; min-height: 32px; margin: 0; accent-color: var(--calli-teal-dark); cursor: pointer; }
+.md-storage-range-labels { display: flex; justify-content: space-between; margin-top: -16px; font-size: 14px; color: var(--text-m); }
+.md-storage-actions .md-btn { min-width: 0; height: auto; min-height: 48px; padding: 12px 18px; font-size: 18px; }
+.md-storage-history { min-width: 0; }
+.md-storage-history-list {
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+  padding-right: 8px;
+}
+.md-storage-history-list .md-row { align-items: baseline; flex-wrap: wrap; padding: 6px 0; }
+@media (max-width: 620px) {
+  .md-card.md-storage { zoom: 1; max-height: 100dvh; padding: 48px 20px 24px; }
+  .md-storage .md-title { margin-top: 12px; }
+  .md-storage-amount { font-size: 16px; }
+}

@@ -1,3 +1,4 @@
+import { StorageDialog } from "./StorageDialog";
 import { useFittedPlaceholder } from "../../lib/useFittedPlaceholder";
 import { useMessageSenders } from "../../lib/useMessageSenders";
 import "../../components/message-groups.css";
@@ -31,7 +32,6 @@ import { AddMemberDialog } from "./AddMemberDialog";
 import { WorkspaceMembersDialog } from "./WorkspaceMembersDialog";
 import { Avatar } from "../../components/Avatar";
 import { IconAttach, IconCaret, IconImage, IconSend, IconStorage } from "./ComposerIcons";
-import { Modal } from "../../components/Modal";
 import "./workspace.css";
 import { meetingApi, type MeetingServerId } from "../../api/mediaApi";
 import { CreateMeetingDialog } from "../meeting/CreateMeetingDialog";
@@ -172,7 +172,6 @@ export function ChatRoomPage() {
   const [searchResults, setSearchResults] = useState<{ message: Message; text: string }[] | null>(null);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [topupRequests, setTopupRequests] = useState<TopupRequestInfo[]>([]);
-  const [requestingTopup, setRequestingTopup] = useState(false);
   const [activeMeeting, setActiveMeeting] = useState<Meeting | null>(null);
   const [showCreateMeeting, setShowCreateMeeting] = useState(false);
   // Cac cuoc hop DA CO thao luan (lay tu Chat Service, khong phai Media) -
@@ -1016,18 +1015,10 @@ export function ChatRoomPage() {
 
   // Nap dung luong giờ phải qua Admin duyệt (khong tu cong truc tiep nua,
   // xem chatApi.ts) - Truong nhom chi gui YEU CAU, cho hien pending.
-  async function handleRequestTopup() {
-    setRequestingTopup(true);
-    setError(null);
-    try {
-      await chatApi.requestStorageTopup(conversationId, 1);
-      const { data } = await chatApi.listStorageTopupRequests(conversationId);
-      setTopupRequests(data);
-    } catch (err) {
-      setError(extractApiError(err, "Không gửi được yêu cầu"));
-    } finally {
-      setRequestingTopup(false);
-    }
+  async function handleRequestTopup(amount: number) {
+    await chatApi.requestStorageTopup(conversationId, amount);
+    const { data } = await chatApi.listStorageTopupRequests(conversationId);
+    setTopupRequests(data);
   }
 
   async function handleSearch(e: React.FormEvent) {
@@ -1465,77 +1456,17 @@ export function ChatRoomPage() {
           dau khung va danh sach tin nhan, day tin nhan xuong moi lan mo. Chi
           nhom moi co han muc; chat 1-1 khong tinh dung luong. */}
       {showAdmin && conversation?.type === "group" && (
-        <Modal title="Dung lượng nhóm" onClose={() => setShowAdmin(false)}>
-          {!storage ? (
-            <p className="md-note">Đang tải…</p>
-          ) : (
-            <>
-              <div className={`md-gauge${storage.isLocked ? " danger" : ""}`}>
-                <span
-                  style={{
-                    width: `${Math.min(100, Math.round((storage.usedBytes / Math.max(1, storage.quotaBytes)) * 100))}%`,
-                  }}
-                />
-              </div>
-              <div className="md-row">
-                <span>
-                  Đã dùng {(storage.usedBytes / 1_073_741_824).toFixed(2)} GB /{" "}
-                  {(storage.quotaBytes / 1_073_741_824).toFixed(2)} GB
-                </span>
-                <span>Gói {storage.plan}</span>
-              </div>
-
-              {storage.isLocked && (
-                <p className="md-note" style={{ color: "var(--danger)" }}>
-                  Nhóm đang bị khoá vì vượt hạn mức - thu hồi bớt tệp cũ hoặc nạp thêm để mở lại.
-                </p>
-              )}
-
-              {isLeader ? (
-                <div className="md-actions">
-                  <button className="md-btn" disabled={requestingTopup} onClick={handleRequestTopup}>
-                    {requestingTopup ? "Đang gửi…" : "Xin nạp thêm 1 GB"}
-                  </button>
-                  {storage.isLocked && (
-                    <button
-                      className="md-btn md-btn-ghost"
-                      onClick={async () => {
-                        try {
-                          const { data } = await chatApi.unlockStorage(conversationId, null);
-                          setStorage(data);
-                        } catch (err) {
-                          setError(extractApiError(err, "Không mở khoá được"));
-                        }
-                      }}
-                    >
-                      Mở khoá
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <p className="md-note">Chỉ Trưởng nhóm mới xin nạp thêm được dung lượng.</p>
-              )}
-
-              {topupRequests.length > 0 && (
-                <div>
-                  <p className="md-note">Yêu cầu đã gửi:</p>
-                  {topupRequests.map((r) => (
-                    <div key={r.id} className="md-row">
-                      <span>Nạp {r.amount} GB</span>
-                      <span className="md-note">
-                        {r.status === "pending"
-                          ? "Đang chờ Admin duyệt"
-                          : r.status === "approved"
-                            ? "Đã duyệt"
-                            : "Đã từ chối"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </Modal>
+        <StorageDialog storage={storage} requests={topupRequests} isLeader={isLeader}
+          onClose={() => setShowAdmin(false)} onRequest={handleRequestTopup}
+          onUnlock={async () => {
+            const { data } = await chatApi.unlockStorage(conversationId, null);
+            setStorage(data);
+          }}
+          onContactAdmin={(amount) => navigate("/complaints", { state: {
+            supportContext: `Nhờ admin hỗ trợ dung lượng nhóm "${tenHoiThoai}" (#${conversationId}), yêu cầu thêm ${amount} GB.`,
+            returnTo: location.pathname,
+          } })}
+        />
       )}
 
       <div
