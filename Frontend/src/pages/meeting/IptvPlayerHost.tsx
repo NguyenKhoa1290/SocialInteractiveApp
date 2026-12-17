@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { iptvApi } from "../../api/mediaApi";
 import { IptvPlayer, type IptvStreamMetadata, type TuyChonPhat } from "./IptvPlayer";
 import { extractApiError } from "../../lib/apiError";
+import type { UpscaleState } from "./fsrRenderer";
 
 // Giu MOT trinh phat IPTV duy nhat cho ca phien hop.
 //
@@ -42,6 +43,7 @@ type IptvSlotApi = {
   // Lo ra de khung trinh bay con dat duoc link "mo luong o tab moi".
   streamUrl: string | null;
   metadata: IptvStreamMetadata | null;
+  upscaleState: UpscaleState;
   // Gan lam ref cho o muon dat trinh phat vao.
   mount: (el: HTMLDivElement | null) => void;
   requestStream: () => void;
@@ -187,7 +189,8 @@ export function IptvPlayerHost({
   const status: SlotStatus =
     channelId === null && !channelUrl ? "idle" : error ? "error" : streamUrl ? "ready" : "loading";
 
-  const api = useMemo<IptvSlotApi>(() => ({ status, error, streamUrl, metadata, mount, requestStream }), [status, error, streamUrl, metadata, mount, requestStream]);
+  const [upscaleState, setUpscaleState] = useState<UpscaleState>({ active: false, message: "" });
+  const api = useMemo<IptvSlotApi>(() => ({ status, error, streamUrl, metadata, upscaleState, mount, requestStream }), [status, error, streamUrl, metadata, upscaleState, mount, requestStream]);
 
   return (
     <IptvSlotContext.Provider value={api}>
@@ -202,6 +205,7 @@ export function IptvPlayerHost({
             tuyChon={tuyChon}
             metadata={metadata}
             onRequestStream={requestStream}
+            onUpscaleState={setUpscaleState}
           />,
           holderRef.current,
         )}

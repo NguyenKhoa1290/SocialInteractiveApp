@@ -1,0 +1,118 @@
+// Browser/GPU regression check. No IPTV providers, accounts or production data.
+import assert from 'node:assert/strict';
+import { createServer as httpServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from '../Frontend/node_modules/vite/dist/node/index.js';
+
+const clipPath = join(tmpdir(), `callimeet-fsr-check-${process.pid}.webm`);
+execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=15', '-t', '2', '-c:v', 'libvpx', '-an', '-y', clipPath]);
+const clip = await readFile(clipPath);
+const media = httpServer((_req, res) => { res.setHeader('Content-Type', 'video/webm'); res.end(clip); });
+await new Promise(r => media.listen(0, '127.0.0.1', r));
+const mediaPort = media.address().port;
+const server = await createServer({
+  root: fileURLToPath(new URL('../Frontend', import.meta.url)),
+  server: { host: '127.0.0.1', port: 0 },
+  plugins: [{ name: 'fsr-test-page', configureServer(s) {
+    s.middlewares.use(async (req, res, next) => {
+      if (req.url !== '/__fsr-check') return next();
+      res.setHeader('Content-Type', 'text/html');
+      res.end(await s.transformIndexHtml(req.url, '<div id="root"></div><script type="module" src="/checks/fsr-fixture.tsx"></script>'));
+    });
+  } }],
+});
+let browser;
+try {
+  await server.listen();
+  browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'],
+    executablePath: process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
+  const page = await browser.newPage();
+  const base = `http://127.0.0.1:${server.httpServer.address().port}`;
+  await page.goto(base + '/__fsr-check');
+  const gpu = await page.evaluate(async () => {
+    const { createFsrRenderer, fsrOutputSize } = await import('/src/pages/meeting/fsrRenderer.ts');
+    const source = document.createElement('canvas'); source.width = 32; source.height = 18;
+    const ctx = source.getContext('2d');
+    const output = document.createElement('canvas'); const renderer = createFsrRenderer(output);
+    const gl = output.getContext('webgl2');
+    const pixel = (x, y) => { const a = new Uint8Array(4); gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, a); return [...a]; };
+    const constants = [];
+    for (const value of [0, 64, 128, 255]) {
+      ctx.fillStyle = `rgb(${value},${value},${value})`; ctx.fillRect(0, 0, 32, 18);
+      renderer.draw(source, 32, 18, 720); constants.push({ value, pixel: pixel(32, 18) });
+    }
+    ctx.fillStyle = 'red'; ctx.fillRect(0, 0, 32, 9);
+    ctx.fillStyle = 'blue'; ctx.fillRect(0, 9, 32, 9);
+    const size = renderer.draw(source, 32, 18, 720);
+    const top = pixel(32, 33), bottom = pixel(32, 2);
+    const native = renderer.draw(source, 32, 18, 10);
+    renderer.dispose();
+    return { constants, top, bottom, size, native, wide: fsrOutputSize(3840, 1600, 2160), portrait: fsrOutputSize(360, 640, 1080) };
+  });
+  for (const { value, pixel } of gpu.constants) assert(pixel.slice(0, 3).every(v => Math.abs(v - value) <= 2), `Constant ${value} changed`);
+  assert(gpu.top[0] > 245 && gpu.top[2] < 5 && gpu.bottom[2] > 245 && gpu.bottom[0] < 5, 'Video orientation/color changed');
+  assert.deepEqual(gpu.size, { width: 64, height: 36 }); assert.equal(gpu.native, null);
+  assert.equal(gpu.wide.width, 4096); assert.equal(gpu.portrait.height, 1080);
+  console.log('PASS WebGL2 EASU + RCAS compile, flat colors, orientation, sizing and native bypass');
+
+  // Actual decoded video frames (generated locally, without any source account).
+  await page.locator('#source').waitFor();
+  await page.locator('#source').evaluate(async (video, bytes) => {
+    video.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' }));
+    video.loop = true; await video.play();
+  }, [...clip]);
+  const toggle = page.getByRole('switch', { name: 'Nâng độ phân giải FSR 1' });
+  const original = await page.locator('#source').getAttribute('src');
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));
+  assert.deepEqual(await page.locator('canvas').evaluate(c => [c.width, c.height]), [640, 360]);
+  await page.getByRole('button', { name: 'Tạm dừng', exact: true }).click();
+  assert(await page.locator('#source').evaluate(v => v.paused));
+  await page.getByRole('button', { name: 'Phát', exact: true }).click();
+  await page.getByLabel('Độ phân giải đích').selectOption('2160');
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active') && !document.querySelector('canvas').hidden);
+  assert.equal(await page.locator('#source').getAttribute('src'), original);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `UI overflows at ${width}px`);
+  }
+  if (process.env.FSR_SCREENSHOT) await page.screenshot({ path: process.env.FSR_SCREENSHOT, fullPage: true });
+  await toggle.click();
+  await page.waitForFunction(() => !document.querySelector('.iptv-fsr-active') && document.getElementById('source').controls);
+  assert(!await page.locator('#source').evaluate(v => v.paused));
+  console.log('PASS real decoded video, pause/play, target change without reload, disable restores native controls');
+
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));
+  await page.locator('canvas').evaluate(c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await page.waitForFunction(() => !document.querySelector('.iptv-fsr-active'));
+  assert(!await page.locator('#source').evaluate(v => v.paused));
+  console.log('PASS context loss falls back without stopping playback');
+  await toggle.click();
+  await page.locator('#source').evaluate(async (v, url) => { v.src = url; await v.play(); }, `http://127.0.0.1:${mediaPort}/video.webm`);
+  await toggle.click();
+  await page.getByRole('status').filter({ hasText: 'Không thể xử lý' }).waitFor();
+  assert(!await page.locator('#source').evaluate(v => v.paused));
+  assert(await page.locator('#source').evaluate(v => v.controls));
+  console.log('PASS cross-origin frame blocked: original playback and controls preserved');
+  const unsupported = await browser.newPage();
+  await unsupported.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) { return type === 'webgl2' ? null : original.call(this, type, ...args); };
+  });
+  await unsupported.goto(base + '/__fsr-check');
+  await unsupported.locator('#source').evaluate(async (v, bytes) => {
+    v.src = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'video/webm' })); v.loop = true; await v.play();
+  }, [...clip]);
+  await unsupported.getByRole('switch', { name: 'Nâng độ phân giải FSR 1' }).click();
+  await unsupported.getByRole('status').filter({ hasText: 'Không thể xử lý' }).waitFor();
+  assert(await unsupported.locator('#source').evaluate(v => !v.paused && v.controls));
+  console.log('PASS WebGL2 unavailable: original playback and controls preserved');
+} finally {
+  await browser?.close(); await server.close(); media.closeAllConnections(); await new Promise(r => media.close(r)); await rm(clipPath, { force: true });
+}
