@@ -53,6 +53,12 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
       if (video!.videoHeight >= target) {
         report(false, "Độ phân giải nguồn đã đạt mức đích. Đang phát video gốc."); return;
       }
+      // CDM output can be an all-black texture with NO WebGL error (also with
+      // ClearKey on Chrome). Keep the original protected surface visible rather
+      // than hiding it behind a canvas that appears to have rendered correctly.
+      if (video!.mediaKeys) {
+        report(false, "Nguồn đang dùng EME/DRM; FSR không áp dụng để tránh màn hình đen. Đang phát video gốc."); return;
+      }
       try {
         renderer ??= createFsrRenderer(canvas!);
         const size = renderer.draw(video!, video!.videoWidth, video!.videoHeight, target);
@@ -77,6 +83,7 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
     report(false, enabled ? "Đang chờ khung hình để nâng độ phân giải…" : "");
     canvas.addEventListener("webglcontextlost", lost);
     video.addEventListener("loadedmetadata", update); video.addEventListener("emptied", update);
+    video.addEventListener("encrypted", update);
     video.addEventListener("loadeddata", update); video.addEventListener("seeked", update);
     video.addEventListener("resize", update); document.addEventListener("visibilitychange", update);
     update();
@@ -84,6 +91,7 @@ export function VideoUpscaler({ videoRef, enabled, target, sourceKey, onState, c
       stopped = true; cancelFrame();
       canvas.removeEventListener("webglcontextlost", lost);
       video.removeEventListener("loadedmetadata", update); video.removeEventListener("emptied", update);
+      video.removeEventListener("encrypted", update);
       video.removeEventListener("loadeddata", update); video.removeEventListener("seeked", update);
       video.removeEventListener("resize", update); document.removeEventListener("visibilitychange", update);
       renderer?.dispose();

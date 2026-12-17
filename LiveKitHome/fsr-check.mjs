@@ -51,14 +51,21 @@ try {
     const size = renderer.draw(source, 32, 18, 720);
     const top = pixel(32, 33), bottom = pixel(32, 2);
     const native = renderer.draw(source, 32, 18, 10);
+    // A wide, short texture proves the app no longer imposes a 4096px ceiling
+    // without allocating a full 4K video frame on software-rendered CI GPUs.
+    source.width = 2200; source.height = 16;
+    const hardwareLimit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
+    const over4096 = renderer.draw(source, 2200, 16, 32);
     renderer.dispose();
-    return { constants, top, bottom, size, native, wide: fsrOutputSize(3840, 1600, 2160), portrait: fsrOutputSize(360, 640, 1080),
+    return { constants, top, bottom, size, native, over4096, hardwareLimit, wide: fsrOutputSize(3840, 1600, 2160),
+      limited: fsrOutputSize(3840, 1600, 2160, 4096), portrait: fsrOutputSize(360, 640, 1080),
       targets: [[0, 0], [640, 480], [1280, 720], [1920, 1080], [3840, 2160]].map(([w, h]) => fsrTargetChoices(w, h)) };
   });
   for (const { value, pixel } of gpu.constants) assert(pixel.slice(0, 3).every(v => Math.abs(v - value) <= 2), `Constant ${value} changed`);
   assert(gpu.top[0] > 245 && gpu.top[2] < 5 && gpu.bottom[2] > 245 && gpu.bottom[0] < 5, 'Video orientation/color changed');
   assert.deepEqual(gpu.size, { width: 64, height: 36 }); assert.equal(gpu.native, null);
-  assert.equal(gpu.wide.width, 4096); assert.equal(gpu.portrait.height, 1080);
+  assert.equal(gpu.wide.width, 5184); assert.equal(gpu.limited.width, 4096); assert.equal(gpu.portrait.height, 1080);
+  if (gpu.hardwareLimit >= 4400) assert.deepEqual(gpu.over4096, { width: 4400, height: 32 });
   assert.deepEqual(gpu.targets, [[], [480, 540, 720, 960], [720, 1080, 1440], [1080, 1440, 2160], [2160]]);
   console.log('PASS WebGL2 EASU + RCAS compile, flat colors, orientation, sizing and native bypass');
 
@@ -110,6 +117,23 @@ try {
   assert.equal(await page.locator('#source').getAttribute('src'), original);
   console.log('PASS source resolution detected while off, dynamic 2x target limits and adaptive resize without reload');
   console.log('PASS real decoded video, pause/play, target change without reload, disable restores native controls');
+
+  // Model a CDM becoming attached after a clear frame: stop covering the video
+  // immediately even if the GPU upload would silently return black pixels.
+  await toggle.click();
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));
+  await page.locator('#source').evaluate(v => {
+    Object.defineProperty(v, 'mediaKeys', { configurable: true, value: {} });
+    v.dispatchEvent(new Event('encrypted'));
+  });
+  await page.getByRole('status').filter({ hasText: 'EME/DRM' }).waitFor();
+  assert(await page.locator('#source').evaluate(v => !v.paused && v.controls));
+  assert(await page.locator('canvas').evaluate(c => c.hidden));
+  assert.equal(await page.locator('#source').getAttribute('src'), original);
+  await page.locator('#source').evaluate(v => { delete v.mediaKeys; v.dispatchEvent(new Event('loadeddata')); });
+  await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));
+  await toggle.click();
+  console.log('PASS EME/DRM keeps native video visible, no reload or playback interruption');
 
   await toggle.click();
   await page.waitForFunction(() => document.querySelector('.iptv-fsr-active'));

@@ -5,7 +5,7 @@ export type UpscaleResolution = number;
 export type UpscaleState = { active: boolean; message: string; sourceWidth?: number; sourceHeight?: number };
 
 // FSR 1's intended range is at most 2x per axis; preserve the source aspect.
-export function fsrOutputSize(width: number, height: number, target: number, limit = 4096) {
+export function fsrOutputSize(width: number, height: number, target: number, limit = Infinity) {
   const scale = Math.min(target / height, 2, limit / width, limit / height);
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
@@ -64,7 +64,8 @@ export function createFsrRenderer(canvas: HTMLCanvasElement) {
     framebuffer = gl.createFramebuffer(); vao = gl.createVertexArray();
     if (!framebuffer || !vao) throw new Error("Framebuffer allocation failed");
     const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
-    const limit = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, viewport[0], viewport[1]);
+    // Use actual WebGL capabilities, without the app's former 4096px cap.
+    const limit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, viewport[0], viewport[1]);
     let allocatedWidth = 0, allocatedHeight = 0;
     return {
       dispose,
