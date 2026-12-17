@@ -928,6 +928,22 @@
   background: rgba(255, 0, 0, 0.9);
 }
 
+.mroom-leave:disabled { opacity: 0.6; cursor: wait; }
+.md-card.md-meeting-leave {
+  zoom: 1;
+  width: min(480px, calc(100vw - 32px)) !important;
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 20px;
+  padding: 48px 24px 24px;
+}
+.md-meeting-leave .md-close { top: 12px; right: 12px; }
+.md-meeting-leave .md-title { margin: 8px 0 16px; font-size: 28px; }
+.md-meeting-leave-actions { display: flex; flex-direction: column; gap: 12px; }
+.md-meeting-leave-actions .md-btn { min-width: 0; height: auto; min-height: 48px; padding: 12px 16px; font-size: 18px; }
+.md-meeting-leave-actions .md-meeting-end { background: #c40b15; }
+
 /* --- Than trang -------------------------------------------------------- */
 
 .mroom-body,
@@ -1423,15 +1439,6 @@
 
 .mroom-btn-bat:hover:not(:disabled) {
   background: var(--calli-teal-dark);
-}
-
-.mroom-btn-ket {
-  border-color: #ff0000;
-  color: #ff0000;
-}
-
-.mroom-btn-ket:hover:not(:disabled) {
-  background: rgba(255, 0, 0, 0.16);
 }
 
 /* Cham do dem: tin chua doc tren nut chat, so nguoi dang cho tren nut nguoi

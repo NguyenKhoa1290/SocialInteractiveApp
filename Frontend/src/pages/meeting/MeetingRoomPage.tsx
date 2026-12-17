@@ -1,4 +1,5 @@
 import { MeetingChatResizeHandle } from "./MeetingChatResizeHandle";
+import { MeetingLeaveButton } from "./MeetingLeaveButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -29,7 +30,6 @@ import { apLaiAmLuongMic, quenAmLuongMic } from "./micGain";
 import { chatApi } from "../../api/chatApi";
 import { workspaceApi } from "../../api/workspaceApi";
 import {
-  IconCallEnd,
   IconCamera,
   IconChatBubble,
   IconMedia,
@@ -926,17 +926,13 @@ export function MeetingRoomPage() {
   }
 
   async function handleEnd() {
-    if (!confirm("Kết thúc cuộc họp cho tất cả mọi người?")) return;
-    try {
-      await meetingApi.end(meetingId);
-      await roomRef.current?.disconnect();
-      // Khong dung navigate(-1): nguoi vao bang link moi (ke ca Guest) co
-      // the quay lai chinh URL phong hop da ket thuc. /app la trang chinh
-      // sau dang nhap cua ca tai khoan dinh danh va an danh.
-      navigate("/app", { replace: true });
-    } catch (err) {
-      setError(extractApiError(err, "Không kết thúc được cuộc họp"));
-    }
+    if (!isHost) throw new Error("Chỉ chủ phòng mới được kết thúc cuộc họp.");
+    await meetingApi.end(meetingId);
+    await roomRef.current?.disconnect();
+    // Khong dung navigate(-1): nguoi vao bang link moi (ke ca Guest) co
+    // the quay lai chinh URL phong hop da ket thuc. /app la trang chinh
+    // sau dang nhap cua ca tai khoan dinh danh va an danh.
+    navigate("/app", { replace: true });
   }
 
   // UC-32 "moi ban be": loi moi type=direct khoa dung 1 nguoi (nguoi khac
@@ -1585,8 +1581,7 @@ export function MeetingRoomPage() {
       {/* Thanh tren - Figma "Frame 57": cao 96, nen #293546. Dong ho trai,
           ten cuoc hop giua, nut do "Roi khoi" phai.
 
-          "Roi khoi" o day chi dua RIENG TOI ra khoi phong. Viec ket thuc ca
-          cuoc hop nam o nut tron do dau thanh doc va chi chu phong thay. */}
+          Chu phong chon roi rieng hoac ket thuc ca phong tu cung mot nut. */}
       <header className={`mroom-top${bangChieu ? " mroom-top-chieu" : ""}`}>
         <span className="mroom-clock" title="Thời gian đã họp">
           {daHop}
@@ -1607,9 +1602,7 @@ export function MeetingRoomPage() {
           </span>
         )}
 
-        <button className="mroom-leave" onClick={handleLeave}>
-          Rời khỏi
-        </button>
+        <MeetingLeaveButton isHost={isHost} onLeave={handleLeave} onEnd={handleEnd} />
       </header>
 
       <div className="mroom-connection-status" role="status" aria-live="polite" aria-atomic="true">
@@ -1725,15 +1718,8 @@ export function MeetingRoomPage() {
       )}
 
       {/* Thanh doc ben phai - Figma "Frame 60": rong 137, nen #293546, tam
-          nut tron 66px vien #85AEB0. Thu tu lay dung tu thiet ke: ket thuc,
-          camera, mic, chat, nguoi tham gia, chia se man hinh, media, cai dat. */}
+          nut tron 66px vien #85AEB0. Thu tu: camera, mic, chat, nguoi tham gia, chia se man hinh, media, cai dat. */}
       <nav className="mroom-rail" aria-label="Điều khiển cuộc họp">
-        {isHost && (
-          <button className="mroom-btn mroom-btn-ket" onClick={handleEnd} title="Kết thúc cho tất cả">
-            <IconCallEnd />
-          </button>
-        )}
-
         <button
           className={`mroom-btn${camOn ? " mroom-btn-bat" : ""}`}
           onClick={toggleCam}
