@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Track, type Participant } from "livekit-client";
 import { Avatar } from "../../components/Avatar";
 import { IconMicrophone } from "./MeetingIcons";
+import { avatarUrl } from "../../lib/avatarUrl";
 
 // Trang thai mic can hien o ca o co camera va o avatar. Day chi la chi bao
 // canh ten, khong phai nut thu quyen mic cua nguoi khac (viec do nam trong
@@ -71,6 +72,10 @@ export function ParticipantTile({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [failedBackdrop, setFailedBackdrop] = useState<string | null>(null);
+  const backdrop = source === "camera" && typeof userId === "number" && Number.isFinite(userId) && userId > 0
+    ? avatarUrl(userId, avatarUpdatedAt)
+    : null;
 
   const screenPub = participant.getTrackPublication(Track.Source.ScreenShare);
   const camPub = participant.getTrackPublication(Track.Source.Camera);
@@ -146,6 +151,10 @@ export function ParticipantTile({
            trang thai nay ten KHONG nam o dai goc duoi nua, vi ca o dang
            trong thi khong co gi phai tranh cho. */
         <div className={`meet-tile-placeholder${source === "camera" ? " meet-tile-placeholder-person" : ""}`}>
+          {backdrop && backdrop !== failedBackdrop && (
+            <img className="meet-tile-avatar-backdrop" src={backdrop} alt="" aria-hidden="true" draggable={false}
+              onError={() => setFailedBackdrop(backdrop)} />
+          )}
           {typeof userId === "number" && Number.isFinite(userId) && userId > 0 ? (
             <Avatar
               userId={userId}

@@ -1215,8 +1215,7 @@
   font-weight: 600;
 }
 
-/* Reference SVG: repeated blue circles at 14% opacity, with a soft halo
-   behind the avatar. Keep this static decoration off video/screen tiles. */
+/* Camera-off tiles use the participant's own avatar as a soft backdrop. */
 .meet-tile-placeholder-person {
   position: relative;
   isolation: isolate;
@@ -1228,15 +1227,23 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: radial-gradient(circle closest-side, rgba(74, 122, 173, 0.14) 98%, transparent 100%);
-  background-size: calc(114.68px * var(--s)) calc(114.68px * var(--s));
-  background-position: center;
+  background: radial-gradient(ellipse at 50% 45%, rgba(74, 122, 173, 0.28), transparent 75%);
+}
+
+.meet-tile-avatar-backdrop {
+  position: absolute;
+  inset: -10%;
+  z-index: -1;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(28px) saturate(0.8) brightness(0.55);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 .meet-tile-placeholder-person > .meet-tile-avatar {
-  box-shadow:
-    0 0 calc(70.8px * var(--s)) calc(8px * var(--s)) rgba(74, 122, 173, 0.55),
-    calc(2px * var(--s)) calc(4px * var(--s)) calc(4px * var(--s)) rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
 }
 
 /* Ban ve tay cho nguoi khong ung voi tai khoan nao (khach vao bang link):
