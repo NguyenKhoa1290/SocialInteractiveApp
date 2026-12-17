@@ -2,7 +2,7 @@
 // The engine handles neural inference and pacing; playback/audio stay on <video>.
 import { loadFramegenAsset } from "./framegenAssets";
 import { FRAMEGEN_MODELS, type FramegenOptions } from "./framegenOptions";
-export type FrameGenerationState = { active: boolean; message: string };
+export type FrameGenerationState = { active: boolean; ready?: boolean; message: string };
 export function hasFramegenGpu() { return Boolean((navigator as Navigator & { gpu?: unknown }).gpu); }
 type Request = { id: number; t: number; due_ms: number };
 type Frame = { source: number } | { output: number };
@@ -41,8 +41,8 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
   let recent: number[] = [], epoch = 0;
   const freeAt = new Array<number>(8).fill(0);
   let since = performance.now(), sourceCount = video.getVideoPlaybackQuality().totalVideoFrames;
-  let presents = 0, mids = 0, slowWindows = 0, showing = false;
-  const note = (active: boolean, message: string) => { if (!stopped && !signal.aborted) onState({ active, message }); };
+  let presents = 0, mids = 0, slowWindows = 0, showing = false, controlsReady = false;
+  const note = (active: boolean, message: string, ready = active) => { if (!stopped && !signal.aborted) onState({ active, ready, message }); };
   const off: (() => void)[] = [];
   function dispose() {
     if (stopped) return;
@@ -67,7 +67,8 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
     canvas.width = width; canvas.height = height;
     stream = engine.stream(model, { width, height, internal: [512, 288], k: 1, fastRender: true,
       linearT: true, render: "bilinear", staticProtection: true }, { mode: "realtime", inputs: 12, outputs: 8 });
-    pacer = new fh.FhPacer({ ...adapters.pacerDefaults(), mode: { factor: options.multiplier }, fpsLimit: 240, limitToDisplay: true });
+    // Null disables the fixed FPS ceiling; display ticks still cap presentation.
+    pacer = new fh.FhPacer({ ...adapters.pacerDefaults(), mode: { factor: options.multiplier }, fpsLimit: null, limitToDisplay: true });
     nudge = new adapters.ReadbackNudge(device);
     const source = new adapters.VideoSource(device, stream);
     presenter = new adapters.CanvasPresenter(device, canvas, stream);
@@ -90,7 +91,9 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
       epoch++; pacer.reset(performance.now()); stream.reset(); previous = -1; recent = []; freeAt.fill(0);
       since = performance.now(); sourceCount = video.getVideoPlaybackQuality().totalVideoFrames;
       presents = 0; mids = 0; slowWindows = 0; showing = false;
-      note(false, "Framegen đang chờ các khung hình mới…");
+      // Show the current native frame while rebuilding the timeline, retaining
+      // the same controls and focused seek slider throughout the transition.
+      note(false, "Framegen đang chờ các khung hình mới…", controlsReady);
     }
     function onTick(now: number, tick: Tick) {
       if (stopped || video.paused || video.seeking || document.hidden) return;
@@ -99,7 +102,7 @@ export async function createFramegenRuntime(video: HTMLVideoElement, canvas: HTM
           presenter.present(tick.present.frame);
           if ("output" in tick.present.frame) freeAt[tick.present.frame.output] = 0;
           presents++; if (tick.present.mid) {
-            mids++; if (!showing) { showing = true; note(true, `Framegen ${options.multiplier}× · ${selected.label} đang chạy…`); }
+            mids++; if (!showing) { showing = true; controlsReady = true; note(true, `Framegen ${options.multiplier}× · ${selected.label} đang chạy…`); }
           }
         }
         generate(now, tick.generate);

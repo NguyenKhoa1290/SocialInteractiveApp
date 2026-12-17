@@ -102,7 +102,7 @@ try {
         return engine;
       };
       const source=fh.FhPacer.prototype.sourceFrame;
-      fh.FhPacer.prototype.sourceFrame=function(...args){window.__framegenMode=this.options().mode;return source.apply(this,args);};
+      fh.FhPacer.prototype.sourceFrame=function(...args){window.__framegenOptions=this.options();window.__framegenMode=this.options().mode;return source.apply(this,args);};
     });
     await page.getByRole('switch').click();
     try {
@@ -115,14 +115,61 @@ try {
     await page.getByRole('status').filter({hasText:'Framegen:'}).waitFor();
     console.log('GPU:',await page.evaluate(()=>window.__framegenGpu));
     console.log('GPU presentation:',await page.getByRole('status').textContent());
+    assert.equal(await page.evaluate(()=>window.__framegenOptions.fps_limit),null,'No fixed FPS ceiling');
+    assert.equal(await page.evaluate(()=>window.__framegenOptions.limit_to_display),true,'Output must respect display refresh');
+    const pacing=await page.evaluate(async()=>{
+      const fh=await import('/framegen/flyhigh_web.js');
+      return [60,120,144,360].map(hz=>{
+        const pacer=new fh.FhPacer({...window.__framegenOptions,mode:{factor:4},mid_cost_seed_ms:0.1,pair_cost_seed_ms:0.1});
+        let nextSource=0,presents=0;
+        const generate=(now,requests)=>{for(const r of requests)pacer.generated(now,r.id,0);};
+        for(let tick=0;tick<8*hz;tick++) {
+          const now=tick*1000/hz;
+          if(now+0.001>=nextSource) {
+            generate(now,pacer.sourceFrame(now,{id:Math.round(nextSource/10)%12,ptsMs:nextSource,kind:'motion',motion:1}));
+            nextSource+=10;generate(now,pacer.pairReady(now));
+          }
+          const result=pacer.tick(now);generate(now,result.generate);
+          if(now>=4000&&result.present)presents++;
+        }
+        pacer.free();return {hz,fps:presents/4};
+      });
+    });
+    for(const {hz,fps} of pacing){assert(fps<=hz,`Must respect ${hz} Hz`);assert(fps>Math.min(60,hz-5),`Unexpected cap at ${hz} Hz: ${fps}`);}
+    assert(pacing.find(p=>p.hz===360).fps>240,'No residual 240 FPS cap');
+    console.log('PASS uncapped Pacer with simulated display clocks:',pacing);
     await page.waitForTimeout(2200);
     console.log(`Steady presentation (${size}):`,await page.getByRole('status').textContent());
     assert.deepEqual([...new Set(modelRequests.map(url=>url.slice(remoteBase.length)))].sort(),lightNames.toSorted(),'Only the selected light model and WASM should download');
     assert.equal(await page.locator('#source').getAttribute('src'),original);
     const controls=page.locator('.iptv-framegen-controls');
     const frame=page.locator('.iptv-player-frame');
+    await page.evaluate(()=>{
+      const v=document.getElementById('source');
+      window.__seekSlider=document.querySelector('[aria-label="Tua video"]');
+      window.__seekControlFlashes=[];
+      window.__seekObserver=new MutationObserver(records=>{
+        for(const r of records) {
+          if(r.type==='attributes'&&r.target===v&&r.attributeName==='controls')window.__seekControlFlashes.push('native controls changed');
+          for(const n of r.removedNodes)if(n===window.__seekSlider||n.contains?.(window.__seekSlider))window.__seekControlFlashes.push('seek slider unmounted');
+        }
+      });
+      window.__seekObserver.observe(v.parentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['controls']});
+    });
     await page.locator('#source').evaluate(v=>{v.currentTime=1;});
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    const seek=page.getByRole('slider',{name:'Tua video'});
+    await seek.focus();await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(()=>!document.getElementById('source').seeking&&!document.querySelector('canvas').hidden);
+    assert(await seek.evaluate(s=>s===window.__seekSlider&&document.activeElement===s),'Keyboard seeking must retain the slider and focus');
+    await seek.fill('8');
+    await page.waitForFunction(()=>!document.getElementById('source').seeking&&!document.querySelector('canvas').hidden);
+    assert(Math.abs(await page.locator('#source').evaluate(v=>v.currentTime)-8)<2,'Seeking must reach the requested position');
+    assert.deepEqual(await page.evaluate(()=>{window.__seekObserver.disconnect();return window.__seekControlFlashes;}),[],'Seeking must never flash native controls or remount the slider');
+    await page.locator('#source').evaluate(v=>{v.currentTime=1;});
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.getByRole('switch').focus();
+    console.log('PASS repeated VOD seeking keeps custom controls, slider identity, keyboard focus and target position');
     await frame.hover({position:{x:150,y:80}});
     await page.waitForFunction(()=>document.querySelector('.iptv-framegen-controls')?.dataset.visible==='false');
     assert.equal(await controls.evaluate(c=>getComputedStyle(c).pointerEvents),'none');
@@ -143,7 +190,8 @@ try {
     await frame.hover({position:{x:180,y:100}});
     console.log('PASS controls auto-hide, reveal on mouse movement, hover and keyboard focus protection');
     await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
-    await page.waitForFunction(()=>document.getElementById('source').controls&&document.querySelector('canvas').hidden);
+    await page.waitForFunction(()=>document.getElementById('source').paused&&!document.getElementById('source').controls&&document.querySelector('canvas').hidden);
+    assert(await page.getByRole('button',{name:'Phát',exact:true}).isVisible(),'Paused playback retains the custom controls');
     await page.locator('#source').evaluate(v=>v.play());
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
     await page.setViewportSize({width:800,height:800});

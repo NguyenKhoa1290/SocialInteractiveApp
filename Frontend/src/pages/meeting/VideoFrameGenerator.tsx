@@ -16,8 +16,10 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
   const controlsRef = useRef<HTMLDivElement>(null);
   const surfaceKey = `${enabled}|${sourceKey}|${multiplier}|${model}`;
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
+  const [controlsKey, setControlsKey] = useState<string | null>(null);
   const active = renderedKey === surfaceKey;
-  const controlsVisible = useVideoControlsVisibility(videoRef, controlsRef, active);
+  const controlsActive = controlsKey === surfaceKey;
+  const controlsVisible = useVideoControlsVisibility(videoRef, controlsRef, controlsActive);
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -33,8 +35,12 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
     let last: FrameGenerationState | undefined;
     function report(state: FrameGenerationState) {
       if (stopped) return;
-      if (!last || last.active !== state.active || last.message !== state.message) {
-        last = state; setRenderedKey(state.active ? `${enabled}|${sourceKey}|${multiplier}|${model}` : null); notify.current?.(state);
+      if (!last || last.active !== state.active || last.ready !== state.ready || last.message !== state.message) {
+        last = state;
+        const key = `${enabled}|${sourceKey}|${multiplier}|${model}`;
+        setRenderedKey(state.active ? key : null);
+        setControlsKey(state.active || state.ready ? key : null);
+        notify.current?.(state);
       }
     }
     function stop() { sequence++; abort?.abort(); runtime?.dispose(); runtime = undefined; }
@@ -79,7 +85,7 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
   // belong to the original video element, so settings do not reload the stream.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !active) return;
+    if (!video || !controlsActive) return;
     const frame = video.parentElement;
     const oldControls = video.controls;
     video.controls = false; frame?.classList.add("iptv-framegen-active");
@@ -87,16 +93,18 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
     sync();
     video.addEventListener("play", sync); video.addEventListener("pause", sync);
     video.addEventListener("timeupdate", sync); video.addEventListener("durationchange", sync);
+    video.addEventListener("seeking", sync); video.addEventListener("seeked", sync);
     return () => {
       video.controls = oldControls; frame?.classList.remove("iptv-framegen-active");
       video.removeEventListener("play", sync); video.removeEventListener("pause", sync);
       video.removeEventListener("timeupdate", sync); video.removeEventListener("durationchange", sync);
+      video.removeEventListener("seeking", sync); video.removeEventListener("seeked", sync);
     };
-  }, [active, videoRef]);
+  }, [controlsActive, videoRef]);
 
   return <>
     <canvas key={surfaceKey} ref={canvasRef} className={`iptv-framegen-canvas${colorClass}`} hidden={!active} aria-label="Video nội suy khung hình" />
-    {active && <div ref={controlsRef} className="iptv-framegen-controls" data-visible={controlsVisible}>
+    {controlsActive && <div ref={controlsRef} className="iptv-framegen-controls" data-visible={controlsVisible}>
       <button type="button" aria-label={paused ? "Phát" : "Tạm dừng"} onClick={() => {
         const v = videoRef.current;
         if (v?.paused) void v.play().catch(() => {}); else v?.pause();
@@ -104,7 +112,11 @@ export function VideoFrameGenerator({ videoRef, enabled, sourceKey, onState, col
         {paused ? <path d="M7 4v16l13-8Z" /> : <path d="M6 4h4v16H6zm8 0h4v16h-4z" />}
       </svg></button>
       {Number.isFinite(duration) && duration > 0 ? <input type="range" min={0} max={duration} step={0.1}
-        aria-label="Tua video" value={Math.min(position, duration)} onChange={(e) => { if (videoRef.current) videoRef.current.currentTime = Number(e.target.value); }} />
+        aria-label="Tua video" value={Math.min(position, duration)} onChange={(e) => {
+          const target = Number(e.target.value);
+          setPosition(target);
+          if (videoRef.current) videoRef.current.currentTime = target;
+        }} />
         : <span>Trực tiếp</span>}
       <button type="button" aria-label="Toàn màn hình" onClick={() => {
         const frame = videoRef.current?.parentElement;
