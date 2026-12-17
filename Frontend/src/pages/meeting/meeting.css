@@ -1215,6 +1215,30 @@
   font-weight: 600;
 }
 
+/* Reference SVG: repeated blue circles at 14% opacity, with a soft halo
+   behind the avatar. Keep this static decoration off video/screen tiles. */
+.meet-tile-placeholder-person {
+  position: relative;
+  isolation: isolate;
+}
+
+.meet-tile-placeholder-person::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(circle closest-side, rgba(74, 122, 173, 0.14) 98%, transparent 100%);
+  background-size: calc(114.68px * var(--s)) calc(114.68px * var(--s));
+  background-position: center;
+}
+
+.meet-tile-placeholder-person > .meet-tile-avatar {
+  box-shadow:
+    0 0 calc(70.8px * var(--s)) calc(8px * var(--s)) rgba(74, 122, 173, 0.55),
+    calc(2px * var(--s)) calc(4px * var(--s)) calc(4px * var(--s)) rgba(0, 0, 0, 0.25);
+}
+
 /* Ban ve tay cho nguoi khong ung voi tai khoan nao (khach vao bang link):
    <Avatar> can userId nen khong dung duoc, phai tu dat co. */
 .meet-tile-avatar-tay {

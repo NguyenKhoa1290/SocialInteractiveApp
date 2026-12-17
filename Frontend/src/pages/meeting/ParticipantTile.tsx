@@ -145,7 +145,7 @@ export function ParticipantTile({
            giua o - dung nhu moi o trong ban thiet ke (Figma 116:773). O
            trang thai nay ten KHONG nam o dai goc duoi nua, vi ca o dang
            trong thi khong co gi phai tranh cho. */
-        <div className="meet-tile-placeholder">
+        <div className={`meet-tile-placeholder${source === "camera" ? " meet-tile-placeholder-person" : ""}`}>
           {typeof userId === "number" && Number.isFinite(userId) && userId > 0 ? (
             <Avatar
               userId={userId}
