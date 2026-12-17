@@ -1,0 +1,17 @@
+Callimeet experimental desktop frame generation
+
+Engine: FlyHigh, Copyright 2026 getflyhigh.
+https://github.com/getflyhigh/flyhigh-engine
+Engine code: Apache-2.0 (LICENSE and NOTICE beside this file).
+Model: FlyHighFG2s, by getflyhigh / Monzik Allen.
+Weights: CC BY-NC 4.0 for noncommercial use; see WEIGHTS_LICENSE.md.
+Commercial distribution or monetised use needs a separate weights license.
+
+Runtime, adapters and model files are unmodified copies of the engine payload
+in https://github.com/MONZikWasTaken/Framegen at the commit recorded in
+upstream.json. File SHA-256 values are recorded there as well.
+
+The Callimeet host uses the engine's Stream/Pacer, a fixed 2x request capped
+by display/GPU capacity, and a maximum 1920x1080 processing pool. Audio and
+source playback remain on the original video element. The model is loaded
+only after the user enables the experimental desktop option.

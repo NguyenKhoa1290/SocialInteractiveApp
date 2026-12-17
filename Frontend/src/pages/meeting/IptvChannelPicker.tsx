@@ -6,7 +6,7 @@ import { CongTac, MeetingPopup } from "./MeetingPopup";
 import { useHdrDisplay } from "../../lib/useHdrDisplay";
 import { useIptvSlot } from "./IptvPlayerHost";
 import { AddPlaylistDialog } from "../miniapp/AddPlaylistDialog";
-import { IptvUpscaleSettings } from "./IptvUpscaleSettings";
+import { IptvFrameGenerationSettings } from "./IptvFrameGenerationSettings";
 import { useAuthStore } from "../../store/authStore";
 import { decodeJwtIsAdmin } from "../../lib/jwt";
 import type { IptvChannel, IptvChannelGroup, IptvChannelList } from "../../types/media";
@@ -738,7 +738,7 @@ export function IptvChannelPicker({
             {khoiTuyChinh}
             {congTacHdr}
             {thanhAmLuong}
-            <IptvUpscaleSettings options={tuyChon} onChange={onDoiTuyChon} audioOnly={laKenhAmThanh} state={slot?.upscaleState} />
+            <IptvFrameGenerationSettings options={tuyChon} onChange={onDoiTuyChon} audioOnly={laKenhAmThanh} state={slot?.frameGenerationState} />
             <div className="mpop-hang-nut">
               {dieuKhienDuoc && (
                 <>

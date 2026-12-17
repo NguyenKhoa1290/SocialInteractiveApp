@@ -137,10 +137,10 @@ jobs:
           npm ci --prefix ../Frontend
           npx playwright install --with-deps chromium
           npm run test:loopback
-      - name: Check FSRCNNX video upscaling and safe fallback
+      - name: Check experimental desktop frame generation and fallback
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
-          node fsr-check.mjs
+          node framegen-check.mjs
       - name: Verify packaged Pinggy CLI
         run: docker build -t callimeet-proxy-check .

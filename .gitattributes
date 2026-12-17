@@ -1,3 +1,2 @@
-# Preserve upstream shader/license bytes, including their comment whitespace.
-Frontend/public/upscalers/FSRCNNX_x2_8-0-4-1.glsl -text whitespace=-blank-at-eol
-Frontend/public/upscalers/COPYING* -text whitespace=-blank-at-eol
+# Preserve vendored framegen runtime/model bytes.
+Frontend/public/framegen/* -text whitespace=-blank-at-eol

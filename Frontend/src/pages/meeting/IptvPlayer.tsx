@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { useHdrDisplay } from "../../lib/useHdrDisplay";
-import { VideoUpscaler } from "./VideoUpscaler";
-import type { UpscaleResolution, UpscaleState } from "./upscaleSizing";
+import { VideoFrameGenerator } from "./VideoFrameGenerator";
+import type { FrameGenerationState } from "./framegenRuntime";
 
 // Trinh phat cho Mini App IPTV (UC-37 buoc 3-5).
 //
@@ -68,8 +68,7 @@ export type TuyChonPhat = {
   amLuong: number;
   // Hieu ung mau/sang cuc bo; khong chuyen luong SDR thanh HDR that.
   giaLapHdr: boolean;
-  nangDoPhanGiai: boolean;
-  doPhanGiaiDich: UpscaleResolution;
+  taoKhungHinh: boolean;
 };
 
 export type IptvStreamMetadata = {
@@ -88,8 +87,7 @@ export const TUY_CHON_MAC_DINH: TuyChonPhat = {
   linkLayKey: "",
   amLuong: 1,
   giaLapHdr: false,
-  nangDoPhanGiai: false,
-  doPhanGiaiDich: 1080,
+  taoKhungHinh: false,
 };
 
 // Ba dinh dang luong, ba thu vien - trinh duyet khong tu phat duoc cai nao
@@ -232,7 +230,7 @@ export function IptvPlayer({
   tuyChon,
   metadata,
   onRequestStream,
-  onUpscaleState,
+  onFrameGenerationState,
 }: {
   src: string;
   preferredAudioTrack?: string | null;
@@ -241,7 +239,7 @@ export function IptvPlayer({
   tuyChon?: TuyChonPhat;
   metadata?: IptvStreamMetadata | null;
   onRequestStream?: () => void;
-  onUpscaleState?: (state: UpscaleState) => void;
+  onFrameGenerationState?: (state: FrameGenerationState) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -753,9 +751,8 @@ export function IptvPlayer({
         {/* Am thanh thuan khong co hinh: tat thanh dieu khien native (o video
             den) va thay bang khung "Mau file am thanh dang phat" (Figma 154:2). */}
         <video ref={videoRef} controls={!laAmThanh} playsInline className={`meet-iptv-video${lopGiaLapHdr}`} />
-        <VideoUpscaler videoRef={videoRef} enabled={Boolean(tuyChon?.nangDoPhanGiai) && !laAmThanh}
-          target={tuyChon?.doPhanGiaiDich ?? 1080} sourceKey={`${src}|${generation}`}
-          onState={onUpscaleState} colorClass={lopGiaLapHdr} />
+        <VideoFrameGenerator videoRef={videoRef} enabled={Boolean(tuyChon?.taoKhungHinh) && !laAmThanh}
+          sourceKey={`${src}|${generation}`} onState={onFrameGenerationState} colorClass={lopGiaLapHdr} />
 
         {laAmThanh && status !== "failed" && status !== "recovering" && (
           <div className="iptv-audio">

@@ -1,0 +1,132 @@
+// Local video only. GPU inference is exercised when WebGPU is available; all
+// environments must pass the native-playback/fallback and model-integrity checks.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer as httpServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { createServer } from '../Frontend/node_modules/vite/dist/node/index.js';
+
+const assets = new URL('../Frontend/public/framegen/', import.meta.url);
+const upstream = JSON.parse(await readFile(new URL('upstream.json', assets)));
+for (const [name, hash] of Object.entries(upstream.files)) {
+  assert.equal(createHash('sha256').update(await readFile(new URL(name, assets))).digest('hex'), hash, `Changed vendor file: ${name}`);
+}
+console.log('PASS pinned FlyHigh runtime and actual FlyHighFG2s model integrity');
+const clipPath = join(tmpdir(), `callimeet-framegen-${process.pid}.webm`);
+const size=process.env.FRAMEGEN_CHECK_SIZE || '320x180';
+execFileSync('ffmpeg', ['-v','error','-f','lavfi','-i',`testsrc2=size=${size}:rate=25`,'-t','10','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-an','-y',clipPath]);
+const clipBuffer=await readFile(clipPath),clip = [...clipBuffer];
+const media=httpServer((_req,res)=>{res.setHeader('Content-Type','video/webm');res.end(clipBuffer);});
+await new Promise(r=>media.listen(0,'127.0.0.1',r));
+const server = await createServer({ root: fileURLToPath(new URL('../Frontend', import.meta.url)), server: { host:'127.0.0.1',port:0 },
+  plugins: [{name:'framegen-check',configureServer(s) {s.middlewares.use(async(req,res,next)=>{
+    if(req.url!=='/__framegen-check') return next();
+    res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml(req.url,'<div id="root"></div><script type="module" src="/checks/framegen-fixture.tsx"></script>'));
+  });}}] });
+let browser;
+try {
+  await server.listen();
+  browser = await chromium.launch({headless:true,args:['--enable-unsafe-webgpu'],executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)});
+  const base=`http://127.0.0.1:${server.httpServer.address().port}`;
+  async function start(page) {
+    await page.goto(base+'/__framegen-check');
+    await page.locator('#source').evaluate(async(v,bytes)=>{
+      v.src=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'video/webm'}));v.loop=true;await v.play();
+    },clip);
+  }
+  async function native(page) {
+    assert(await page.locator('#source').evaluate(v=>!v.paused&&v.controls));
+    assert(await page.locator('canvas').evaluate(c=>c.hidden));
+  }
+  const page=await browser.newPage({viewport:{width:1280,height:800}});
+  const modelRequests=[];
+  page.on('request',r=>{if(r.url().includes('/framegen/')) modelRequests.push(r.url());});
+  await start(page);await native(page);assert.equal(modelRequests.length,0);
+  const original=await page.locator('#source').getAttribute('src');
+  await page.locator('#source').evaluate(v=>Object.defineProperty(v,'mediaKeys',{configurable:true,value:{}}));
+  await page.getByRole('switch').click();
+  await page.getByRole('status').filter({hasText:'EME/DRM'}).waitFor();await native(page);assert.equal(modelRequests.length,0);
+  await page.getByRole('switch').click();
+  await page.locator('#source').evaluate(v=>{delete v.mediaKeys;});
+  await page.setViewportSize({width:800,height:800});
+  await page.getByRole('switch').click();
+  await page.getByRole('status').filter({hasText:'chỉ dùng trên máy tính'}).waitFor();await native(page);assert.equal(modelRequests.length,0);
+  await page.getByRole('switch').click();
+  assert.equal(await page.locator('#source').getAttribute('src'),original);
+  console.log('PASS default off, no eager model load, DRM and narrow-screen fallback without stream reload');
+
+  const unsupported=await browser.newPage();
+  await unsupported.addInitScript(()=>Object.defineProperty(navigator,'gpu',{configurable:true,value:undefined}));
+  await start(unsupported);await unsupported.getByRole('switch').click();
+  await unsupported.getByRole('status').filter({hasText:'chưa hỗ trợ WebGPU'}).waitFor();await native(unsupported);
+  console.log('PASS WebGPU unavailable keeps native video and controls');
+
+  const gpu=await page.evaluate(async()=>{
+    try {
+      const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});
+      if(!adapter) return null;
+      const info=adapter.info || {};
+      return {software:!!adapter.isFallbackAdapter || !!info.isFallbackAdapter || /swiftshader|llvmpipe|software/i.test(Object.values(info).join(' ')+info.description+info.architecture)};
+    }catch{return null;}
+  });
+  if(gpu && (!gpu.software || process.env.FRAMEGEN_REQUIRE_GPU==='1')) {
+    await page.setViewportSize({width:1280,height:800});
+    page.on('pageerror',e=>console.log('Browser error:',e.message));
+    await page.evaluate(async()=>{
+      const fh=await import('/framegen/flyhigh_web.js');
+      const create=fh.FhEngine.create;
+      fh.FhEngine.create=async(options)=>{const engine=await create(options);window.__framegenGpu=engine.info();return engine;};
+    });
+    await page.getByRole('switch').click();
+    try {
+      await page.waitForFunction(()=>!document.querySelector('canvas').hidden,{},{timeout:60000});
+    } catch(e) {console.log('Framegen status:',await page.getByRole('status').textContent());throw e;}
+    await page.getByRole('status').filter({hasText:'Framegen:'}).waitFor();
+    console.log('GPU:',await page.evaluate(()=>window.__framegenGpu));
+    console.log('GPU presentation:',await page.getByRole('status').textContent());
+    await page.waitForTimeout(2200);
+    console.log(`Steady presentation (${size}):`,await page.getByRole('status').textContent());
+    assert.equal(await page.locator('#source').getAttribute('src'),original);
+    await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+    await page.waitForFunction(()=>document.getElementById('source').controls&&document.querySelector('canvas').hidden);
+    await page.locator('#source').evaluate(v=>v.play());
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.setViewportSize({width:800,height:800});
+    await page.getByRole('status').filter({hasText:'chỉ dùng trên máy tính'}).waitFor();await native(page);
+    await page.setViewportSize({width:1280,height:800});
+    await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
+    await page.getByRole('switch').click();await native(page);
+    console.log('PASS actual neural frame generation on decoded video, pause/resume, off and original source retained');
+
+    const badModel=await browser.newPage();
+    await badModel.route('**/framegen/flyhighfg2s.bin',r=>r.fulfill({status:404,body:'missing'}));
+    await start(badModel);await badModel.getByRole('switch').click();
+    await badModel.getByRole('status').filter({hasText:'Không khởi tạo được'}).waitFor();await native(badModel);
+    console.log('PASS missing model preserves native playback');
+
+    const blocked=await browser.newPage();
+    await start(blocked);
+    await blocked.locator('#source').evaluate(async(v,url)=>{v.src=url;await v.play();},`http://127.0.0.1:${media.address().port}/video.webm`);
+    await blocked.getByRole('switch').click();
+    await blocked.getByRole('status').filter({hasText:'Framegen không khả dụng'}).waitFor();await native(blocked);
+    console.log('PASS cross-origin frame access blocked: original playback remains visible');
+
+    const loading=await browser.newPage();let held;
+    await loading.route('**/framegen/graph2s.json',r=>{held=r;});
+    await start(loading);
+    const requested=loading.waitForRequest('**/framegen/graph2s.json');
+    await loading.getByRole('switch').click();await requested;
+    await loading.getByRole('switch').click();
+    await held.fulfill({status:200,contentType:'application/json',body:await readFile(new URL('graph2s.json',assets))});
+    await native(loading);
+    console.log('PASS disable during model loading cancels the pending pipeline');
+  } else {
+    assert.notEqual(process.env.FRAMEGEN_REQUIRE_GPU,'1','WebGPU required for this run');
+    console.log('SKIP neural inference: no hardware WebGPU adapter in this environment; fallback checks passed');
+  }
+} finally {await browser?.close();await server.close();media.closeAllConnections();await new Promise(r=>media.close(r));await rm(clipPath,{force:true});}

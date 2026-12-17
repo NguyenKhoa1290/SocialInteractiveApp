@@ -489,8 +489,8 @@
   filter: brightness(1.1) saturate(1.06);
 }
 
-.iptv-player-frame:has(> .iptv-fsr-canvas:not([hidden])) > .meet-iptv-video { opacity: 0; pointer-events: none; }
-.iptv-fsr-canvas {
+.iptv-player-frame:has(> .iptv-framegen-canvas:not([hidden])) > .meet-iptv-video { opacity: 0; pointer-events: none; }
+.iptv-framegen-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -500,8 +500,8 @@
   background: #000;
   pointer-events: none;
 }
-.iptv-fsr-canvas[hidden] { display: none; }
-.iptv-fsr-controls {
+.iptv-framegen-canvas[hidden] { display: none; }
+.iptv-framegen-controls {
   position: absolute;
   inset: auto 0 0;
   display: flex;
@@ -512,9 +512,9 @@
   color: #fff;
   font-size: 13px;
 }
-.iptv-fsr-controls input { flex: 1; min-width: 0; accent-color: #85aeb0; }
-.iptv-fsr-controls button { border: 0; background: transparent; color: #fff; min-width: 36px; min-height: 36px; cursor: pointer; font-size: 20px; }
-.iptv-fsr-controls button:last-child { margin-left: auto; }
+.iptv-framegen-controls input { flex: 1; min-width: 0; accent-color: #85aeb0; }
+.iptv-framegen-controls button { border: 0; background: transparent; color: #fff; min-width: 36px; min-height: 36px; cursor: pointer; font-size: 20px; }
+.iptv-framegen-controls button:last-child { margin-left: auto; }
 
 /* "Mau file am thanh dang phat" (Figma 154:2): luong chi co tieng, thay o
    video den bang mot khung nghe sang.
