@@ -1,6 +1,7 @@
 # Thiết kế hiện hành: phòng họp, IPTV, framegen và mật độ giao diện
 
-**Cập nhật:** 17/12/2026. **Mốc mã nguồn:** `34cf40d`.
+**Cập nhật:** 18/12/2026. **Mốc nền:** `34cf40d`; bổ sung nguồn phân phối
+model từ GitHub của dự án theo manifest `upstream.json`.
 
 Tài liệu mô tả các thay đổi đã có trong mã nguồn, thay cho các phương án
 chặn điện thoại, upscale và giới hạn FPS trong nhật ký cũ. Đây là thiết kế
@@ -15,7 +16,7 @@ kết quả tại thời điểm đo, không phải cam kết hiệu năng cho m
 | Chat Service | Tin nhắn, liên kết trả lời, yêu cầu dung lượng và dữ liệu thảo luận |
 | LiveKit | Âm thanh/video cuộc gọi, chia sẻ màn hình và sự kiện người đang nói |
 | Frontend | Bố cục, khung chat, trình phát IPTV cục bộ, nội suy khung hình và mật độ UI |
-| Upstream FlyHigh được ghim phiên bản | Cung cấp WASM, đồ thị và trọng số model cho trình duyệt người xem |
+| GitHub của dự án, ghim commit phân phối | Cung cấp bản sao WASM, đồ thị và trọng số model cho trình duyệt người xem |
 
 Các thay đổi framegen và mật độ UI không thêm microservice, GPU server,
 endpoint nghiệp vụ, bảng dữ liệu hoặc migration. Mỗi người xem tự xử lý
@@ -181,7 +182,7 @@ flowchart LR
     RAF[requestAnimationFrame] -->|Nhịp trình duyệt| P
     P --> C[Canvas hiển thị]
     V -->|Fallback| N[Hiển thị video gốc]
-    U[Upstream được ghim commit] --> H[Kiểm SHA-256]
+    U[GitHub dự án được ghim commit] --> H[Kiểm SHA-256]
     H --> B[Cache trình duyệt]
     B --> S
 ```
@@ -200,8 +201,15 @@ trình bày; thiếu slot thì bỏ yêu cầu tương ứng.
 
 - JS bindings/adapters và thông tin giấy phép nằm trong
   [public/framegen](../Frontend/public/framegen/).
-- WASM, đồ thị, manifest và trọng số tải trực tiếp từ upstream ở commit
-  `b7db240f4f676b2f01f477bcc8774e084eb34d80`, không relay qua server Callimeet.
+- WASM, đồ thị, manifest và trọng số tải trực tiếp từ repo GitHub
+  `NguyenKhoa1290/SocialInteractiveApp`, ghim commit phân phối
+  `625df2777677d16c0dc3e2305cf48f4b0daa4ad3`, đường dẫn
+  `Frontend/checks/framegen-assets/`. Không tải model từ repo gốc khi chạy
+  ứng dụng và không relay qua server Callimeet.
+- Bản sao giữ nguyên byte từ upstream ở commit
+  `b7db240f4f676b2f01f477bcc8774e084eb34d80`; giữ nguồn gốc, giấy phép và
+  hash trong `upstream.json`. Commit upstream và commit phân phối là hai
+  thông tin riêng, không thay thế cho nhau.
 - Mỗi tài nguyên có SHA-256 kỳ vọng. Chỉ byte hợp lệ mới được sử dụng và
   lưu cache; cache sai hash bị loại để tải lại.
 - Dùng cache bộ nhớ trong phiên và Cache Storage
@@ -209,13 +217,16 @@ trình bày; thiếu slot thì bỏ yêu cầu tương ứng.
   bản tải đã xác minh vẫn có thể chạy bằng bộ nhớ.
 - Fetch dùng CORS, bỏ credentials và referrer. Chỉ tải model đang chọn;
   đổi hệ số không tải lại model.
-- Bản sao WASM/model cho kiểm thử ở `Frontend/checks/framegen-assets`,
-  ngoài thư mục public của production.
+- `Frontend/checks/framegen-assets` vừa là bản phân phối trên GitHub vừa
+  là fixture kiểm thử offline, ngoài thư mục public của production.
 
-Upstream lỗi hoặc bị chặn có thể làm framegen không bật được trong lần
-đầu chưa có cache; video gốc tiếp tục phát. Nâng engine/model phải cập nhật
-đồng bộ JS, WASM, đồ thị, trọng số và hash, không đổi riêng một URL sang
-`latest`.
+Repo gốc bị xóa hoặc cập nhật không làm đổi URL/byte của bản phân phối.
+GitHub của dự án lỗi, bị chặn hoặc mất commit phân phối vẫn có thể làm
+framegen không bật được khi chưa có cache; video gốc tiếp tục phát. Giữ
+commit phân phối trong lịch sử repo, không force-push loại bỏ nó. Khi nâng
+engine/model, commit đầy đủ tài nguyên vào repo trước, rồi cập nhật đồng bộ
+JS, WASM, đồ thị, trọng số, hash và commit phân phối. Không dùng nhánh
+`main` hoặc `latest` làm phiên bản model.
 
 Nguồn: [framegenAssets.ts](../Frontend/src/pages/meeting/framegenAssets.ts),
 [upstream.json](../Frontend/public/framegen/upstream.json).
@@ -315,6 +326,12 @@ Các kiểm tra sau đã thực hiện trong các đợt triển khai đến m�
 - Kiểm tra CSS trên Chrome ở 7 viewport, gồm điện thoại, 1366 px, Full HD,
   1440p, 4K và hai phía breakpoint 900/901; mỗi viewport thử DPR
   1 / 1.25 / 1.5 / 2 / 3. Kích thước CSS nhất quán khi viewport giống nhau.
+
+Bổ sung ngày 18/12/2026: tải trực tiếp 7 tài nguyên WASM/model và tệp giấy
+phép từ commit phân phối trên GitHub của dự án; HTTP 200, CORS cho phép và
+SHA-256 đều khớp. Chrome đã chạy cả hai model từ nguồn GitHub này. Bản build
+production chứa URL phân phối đã ghim, không đóng gói WASM/model vào public
+assets của ứng dụng.
 
 Kiểm thử framegen nằm ở
 [framegen-check.mjs](../LiveKitHome/framegen-check.mjs) và

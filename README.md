@@ -91,8 +91,8 @@ key MinIO/LiveKit...) trước khi chạy.
 ## Tài liệu
 
 - [Thiết kế phòng họp, framegen và mật độ UI hiện hành](Congviec/thiet-ke-phong-hop-framegen-va-mat-do-ui.md)
-  — responsive, chat theo luồng, IPTV, model tải trực tiếp, giới hạn FPS/DPI
-  và phạm vi đã kiểm chứng; cập nhật theo mã nguồn đến `34cf40d`.
+  — responsive, chat theo luồng, IPTV, model tải từ GitHub của dự án,
+  giới hạn FPS/DPI và phạm vi đã kiểm chứng; cập nhật ngày 18/12/2026.
 - [Tài liệu thiết kế tổng hợp](Congviec/he-thong-tong-hop-kien-truc-csdl-api-roadmap.md) — kiến
   trúc chi tiết, thiết kế CSDL, OpenAPI spec, tiến độ triển khai từng service (tick `[x]` cho từng
   API/tích hợp đã hoàn thành, kèm ghi chú mọi quyết định tự đưa ra khi tài liệu gốc chưa mô tả rõ).

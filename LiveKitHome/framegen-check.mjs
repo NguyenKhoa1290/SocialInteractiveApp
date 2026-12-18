@@ -14,7 +14,12 @@ import { createServer } from '../Frontend/node_modules/vite/dist/node/index.js';
 const assets = new URL('../Frontend/public/framegen/', import.meta.url);
 const testAssets = new URL('../Frontend/checks/framegen-assets/', import.meta.url);
 const upstream = JSON.parse(await readFile(new URL('upstream.json', assets)));
-const remoteBase=`https://raw.githubusercontent.com/MONZikWasTaken/Framegen/${upstream.commit}/extension/engine/`;
+const mirror=upstream.distribution;
+assert.match(mirror.commit,/^[a-f0-9]{40}$/,'Asset distribution must pin a full commit, not a branch');
+assert.equal(mirror.repository,'NguyenKhoa1290/SocialInteractiveApp');
+const remoteBase=`https://raw.githubusercontent.com/${mirror.repository}/${mirror.commit}/${mirror.path}`;
+const loader=await readFile(new URL('../Frontend/src/pages/meeting/framegenAssets.ts',import.meta.url),'utf8');
+assert(loader.includes(`export const FRAMEGEN_ASSET_BASE = "${remoteBase}"`),'Asset loader must match the distribution manifest');
 const lightNames=['flyhigh_web_bg.wasm','flyhighfg2s.bin','flyhighfg2s.json','graph2s.json'];
 const externalNames=[...lightNames,'flyhighfg2.bin','flyhighfg2.json','graph2.json'];
 const external=new Map(await Promise.all(externalNames.map(async name=>[name,await readFile(new URL(name,testAssets))])));
@@ -39,7 +44,7 @@ try {
   browser = await chromium.launch({headless:true,args:['--enable-unsafe-webgpu'],executablePath:process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)});
   const base=`http://127.0.0.1:${server.httpServer.address().port}`;
   async function start(page) {
-    // Keep CI independent of upstream uptime while exercising the real external
+    // Keep CI independent of GitHub uptime while exercising the real external
     // URL, CORS, SHA-256 verification and browser Cache Storage paths.
     if(process.env.FRAMEGEN_LIVE_UPSTREAM!=='1') await page.context().route(remoteBase+'*',async route=>{
       const name=new URL(route.request().url()).pathname.split('/').pop();
@@ -58,6 +63,7 @@ try {
   const page=await browser.newPage({viewport:{width:1280,height:800}});
   const modelRequests=[];
   page.on('request',r=>{
+    assert(!r.url().startsWith('https://raw.githubusercontent.com/MONZikWasTaken/Framegen/'),'Runtime must not depend on the original upstream repository');
     if(r.url().startsWith(remoteBase)) modelRequests.push(r.url());
     assert(!new RegExp('/framegen/(flyhigh_web_bg\\.wasm|flyhighfg2s\\.(bin|json)|graph2s\\.json)$').test(r.url()),'Large assets must not be fetched from Callimeet');
   });
@@ -265,7 +271,7 @@ try {
     await page.waitForFunction(()=>!document.querySelector('canvas').hidden);
     await page.getByRole('switch').click();await native(page);
     assert.equal(modelRequests.length,downloads,'Reloading must reuse persistent browser asset cache');
-    console.log('PASS direct upstream download, in-memory reuse and persistent cache after page reload');
+    console.log('PASS direct owned GitHub download, in-memory reuse and persistent cache after page reload');
 
     const badModel=await browser.newPage();
     await badModel.route(remoteBase+'flyhighfg2s.bin',r=>r.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:'missing'}));
@@ -277,7 +283,7 @@ try {
     await corrupt.route(remoteBase+'flyhighfg2s.bin',r=>r.fulfill({status:200,headers:{'access-control-allow-origin':'*'},body:'wrong model bytes'}));
     await start(corrupt);await corrupt.getByRole('switch').click();
     await corrupt.getByRole('status').filter({hasText:'Không khởi tạo được'}).waitFor();await native(corrupt);
-    console.log('PASS invalid upstream SHA-256 is rejected without interrupting native playback');
+    console.log('PASS invalid distribution SHA-256 is rejected without interrupting native playback');
 
     const blocked=await browser.newPage();
     await start(blocked);

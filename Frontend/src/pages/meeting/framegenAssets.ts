@@ -1,6 +1,7 @@
-// Immutable upstream assets: keep the model and WASM matched to the local JS
-// bindings. They are downloaded by the viewer, never relayed through Callimeet.
-export const FRAMEGEN_UPSTREAM = "https://raw.githubusercontent.com/MONZikWasTaken/Framegen/b7db240f4f676b2f01f477bcc8774e084eb34d80/extension/engine/";
+// Immutable copies in our repository, matched to the local JS bindings. Keep
+// original attribution/hashes in public/framegen/upstream.json. Viewers fetch
+// from GitHub directly; the Callimeet application server never relays assets.
+export const FRAMEGEN_ASSET_BASE = "https://raw.githubusercontent.com/NguyenKhoa1290/SocialInteractiveApp/625df2777677d16c0dc3e2305cf48f4b0daa4ad3/Frontend/checks/framegen-assets/";
 const hashes = {
   "flyhigh_web_bg.wasm": "b0b25e99c22f7ba28b8e75cd3b1af4a0e6e4996dd66febdc32ccbe21db801c27",
   "flyhighfg2s.bin": "a1dce13a0baefa372647a6516cf0af334788127f6053d99908687129051de549",
@@ -25,7 +26,7 @@ export async function loadFramegenAsset(name: Asset, signal: AbortSignal): Promi
   checkAbort(signal);
   const existing = memory.get(name);
   if (existing) return existing;
-  const url = `${FRAMEGEN_UPSTREAM}${name}`;
+  const url = `${FRAMEGEN_ASSET_BASE}${name}`;
   // Storage can be disabled or full. Downloading must still work in that case.
   let cache: Cache | undefined;
   try { cache = await caches.open(CACHE_NAME); } catch { /* HTTP cache remains available. */ }
@@ -42,7 +43,7 @@ export async function loadFramegenAsset(name: Asset, signal: AbortSignal): Promi
   } catch { checkAbort(signal); }
   checkAbort(signal);
   const response = await fetch(url, { signal, mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "force-cache" });
-  if (!response.ok) throw new Error("Framegen upstream asset unavailable");
+  if (!response.ok) throw new Error("Framegen asset unavailable");
   const bytes = await response.arrayBuffer();
   if (!await valid(name, bytes)) throw new Error("Framegen asset integrity mismatch");
   checkAbort(signal);

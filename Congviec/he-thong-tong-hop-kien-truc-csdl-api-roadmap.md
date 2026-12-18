@@ -4,7 +4,7 @@
 
 *Nền tảng Chat, Gọi video và Workspace*
 
-> **Cập nhật thiết kế hiện hành — 17/12/2026:** phần frontend phòng họp,
+> **Cập nhật thiết kế hiện hành — 18/12/2026:** phần frontend phòng họp,
 > chat theo luồng, IPTV/framegen và mật độ UI được tổng hợp tại
 > [Thiết kế phòng họp, framegen và mật độ UI](thiet-ke-phong-hop-framegen-va-mat-do-ui.md).
 > Các mục Phase và số đo cũ bên dưới là lịch sử triển khai; khi khác với
@@ -4694,7 +4694,8 @@ Các quyết định mới cần giữ khi phát triển tiếp:
 - Chat cạnh phòng họp có thanh kéo, tối thiểu 320 px; tin thảo luận được
   gom dưới tin gốc qua `replyToId`, không thay schema tin nhắn.
 - Framegen chạy cục bộ trên WebGPU của người xem, chọn FlyHighFG2s/FG2 và
-  2×–4×. WASM/model tải trực tiếp upstream được ghim phiên bản, có SHA-256/cache.
+  2×–4×. WASM/model tải trực tiếp từ bản sao trên GitHub của dự án, ghim
+  commit phân phối, giữ nguồn gốc upstream và có SHA-256/cache.
 - Không có trần FPS cố định trong host; theo nhịp trình duyệt và khả năng GPU.
   Nguồn EME/DRM hoặc lỗi xử lý giữ video gốc; tua giữ thanh điều khiển ổn định.
 - Mật độ UI dùng trần tỉ lệ CSS chung, không giả mạo DPR hay khóa DPI hệ điều hành.

@@ -2,6 +2,11 @@
   "source": "https://github.com/MONZikWasTaken/Framegen",
   "commit": "b7db240f4f676b2f01f477bcc8774e084eb34d80",
   "engine": "https://github.com/getflyhigh/flyhigh-engine",
+  "distribution": {
+    "repository": "NguyenKhoa1290/SocialInteractiveApp",
+    "commit": "625df2777677d16c0dc3e2305cf48f4b0daa4ad3",
+    "path": "Frontend/checks/framegen-assets/"
+  },
   "files": {
     "adapters.js": "c20ae64ff0acca3de6095c809bb91776e87c05838aadf2f0df7ea5669e8f8e86",
     "flyhigh_web.js": "b3e2d8a74bd6a9a8b7141046052adfd9488cd8584801a2e0012b555f16be6b57",
